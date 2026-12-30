@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX "user_consents_active_uq" ON "user_consents" USING btree ("user_id","consent_type","policy_version") WHERE "user_consents"."revoked_at" IS NULL;

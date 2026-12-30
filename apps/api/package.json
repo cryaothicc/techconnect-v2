@@ -1,0 +1,23 @@
+{
+  "name": "@techconnect/api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": "./src/index.ts",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "tsc --noEmit",
+    "dev": "bun --watch src/index.ts"
+  },
+  "dependencies": {
+    "hono": "5.0.6",
+    "zod": "4.6.7",
+    "@opentelemetry/api": "1.9.0",
+    "@opentelemetry/sdk-trace-node": "2.12.0",
+    "@opentelemetry/sdk-trace-base": "2.12.0",
+    "@techconnect/application": "workspace:*",
+    "@techconnect/contracts": "workspace:*",
+    "@techconnect/infrastructure": "workspace:*",
+    "@techconnect/domain": "workspace:*"
+  }
+}

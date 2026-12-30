@@ -1,0 +1,49 @@
+{
+  "name": "techconnect",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "packageManager": "bun@1.5.0",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "lint": "biome check .",
+    "typecheck": "turbo run typecheck",
+    "check:arch": "depcruise --config .dependency-cruiser.cjs --exclude \"(^|/)(\\.output|\\.tanstack|dist|node_modules)/\" packages apps",
+    "test": "bun test",
+    "test:e2e": "playwright test",
+    "build": "turbo run build",
+    "db:generate": "bun --cwd packages/infrastructure run db:generate",
+    "db:migrate": "bun --cwd packages/infrastructure run db:migrate",
+    "db:seed": "bun --cwd packages/infrastructure run db:seed"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.12",
+    "@electric-sql/pglite": "0.6.4",
+    "@playwright/test": "1.66.0",
+    "@swc/core": "1.16.32",
+    "@types/bun": "1.5.0",
+    "@types/node": "26.6.12",
+    "dependency-cruiser": "18.9.1",
+    "shadcn": "4.24.1",
+    "turbo": "2.11.17",
+    "typescript": "7.0.2"
+  },
+  "overrides": {
+    "@esbuild-kit/core-utils": {
+      "esbuild": "0.25.12"
+    },
+    "mermaid": {
+      "katex": "0.19.4"
+    },
+    "lodash-es": "4.18.1",
+    "@excalidraw/excalidraw": {
+      "nanoid": "3.3.20"
+    },
+    "@excalidraw/mermaid-to-excalidraw": {
+      "nanoid": "5.1.16"
+    }
+  }
+}

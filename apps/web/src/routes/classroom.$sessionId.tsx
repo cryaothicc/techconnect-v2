@@ -1,0 +1,841 @@
+import {
+  ArrowLeftIcon,
+  ArrowsClockwiseIcon,
+  ChatCircleDotsIcon,
+  ClockIcon,
+  MoonIcon,
+  PaperclipIcon,
+  PenNibIcon,
+  ShieldCheckIcon,
+  SidebarSimpleIcon,
+  SunIcon,
+  VideoCameraIcon,
+} from '@phosphor-icons/react';
+import { createFileRoute, Link } from '@tanstack/react-router';
+import type {
+  ClassroomAsset,
+  ClassroomBoard,
+  ClassroomInfo,
+  ClassroomLog,
+  ClassroomMessage,
+  ClassroomObserver,
+  ClassroomReview,
+  ClassroomVideoToken,
+} from '@techconnect/contracts';
+import { type FormEvent, useEffect, useRef, useState } from 'react';
+import BoardCanvas from '../components/classroom/board-canvas';
+import {
+  CompletedSessionForms,
+  ObserverControls,
+  SessionAssetsPanel,
+  SessionChatPanel,
+} from '../components/classroom/studio-panels';
+import VideoRoom from '../components/classroom/video-room';
+import { BrandMark } from '../components/ui/brand-mark';
+import { Button } from '../components/ui/button';
+import { api } from '../lib/api';
+import { authClient } from '../lib/auth';
+import { formatManila, read } from '../lib/marketplace-ui';
+import { useTheme } from '../lib/theme';
+
+export const Route = createFileRoute('/classroom/$sessionId')({
+  component: ClassroomPage,
+});
+
+type RailTab = 'chat' | 'assets' | 'session';
+type MobileTab = 'board' | 'video' | 'chat' | 'assets';
+
+function formatCountdown(ms: number) {
+  const totalSeconds = Math.max(0, Math.floor(ms / 1000));
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  return `${minutes}:${String(seconds).padStart(2, '0')}`;
+}
+
+function classroomStatusDot(status: ClassroomInfo['status']) {
+  if (status === 'in_progress') {
+    return {
+      label: 'Live',
+      dot: 'bg-[#16A34A] dark:bg-[#4ADE80]',
+      pulse: true,
+    };
+  }
+  if (status === 'confirmed') {
+    return {
+      label: 'Confirmed',
+      dot: 'bg-[#16A34A] dark:bg-[#4ADE80]',
+      pulse: false,
+    };
+  }
+  if (status === 'completed') {
+    return {
+      label: 'Completed',
+      dot: 'bg-[var(--accent)]',
+      pulse: false,
+    };
+  }
+  return {
+    label: status,
+    dot: 'bg-[#D97706] dark:bg-[#FBBF24]',
+    pulse: false,
+  };
+}
+
+function ClassroomPage() {
+  const { sessionId } = Route.useParams();
+  const session = authClient.useSession();
+  const userId = session.data?.user.id;
+  const { dark, toggleTheme } = useTheme();
+
+  const [info, setInfo] = useState<ClassroomInfo | null>(null);
+  const [loadedAt, setLoadedAt] = useState(0);
+  const [nowTick, setNowTick] = useState(() => Date.now());
+  const [warningDismissed, setWarningDismissed] = useState(false);
+  const [denied, setDenied] = useState(false);
+  const [revision, setRevision] = useState(0);
+  const [notice, setNotice] = useState('');
+
+  const [observers, setObservers] = useState<ClassroomObserver[]>([]);
+  const [messages, setMessages] = useState<ClassroomMessage[]>([]);
+  const [board, setBoard] = useState<ClassroomBoard | null>(null);
+  const [assets, setAssets] = useState<ClassroomAsset[]>([]);
+  const [logs, setLogs] = useState<ClassroomLog[]>([]);
+  const [reviews, setReviews] = useState<ClassroomReview[]>([]);
+
+  const [railTab, setRailTab] = useState<RailTab>('chat');
+  const [mobileTab, setMobileTab] = useState<MobileTab>('board');
+  const [pipCollapsed, setPipCollapsed] = useState(false);
+  const [railCollapsed, setRailCollapsed] = useState(false);
+  const [observerOpen, setObserverOpen] = useState(false);
+  const [isDesktop, setIsDesktop] = useState(true);
+  const boardReloadRef = useRef<(() => Promise<void>) | null>(null);
+
+  useEffect(() => {
+    const mq = window.matchMedia('(min-width: 1024px)');
+    setIsDesktop(mq.matches);
+    const onChange = (event: MediaQueryListEvent) =>
+      setIsDesktop(event.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+
+  const loadKey = userId ? `${userId}:${sessionId}:${revision}` : null;
+
+  useEffect(() => {
+    if (!loadKey) {
+      setInfo(null);
+      setDenied(false);
+      return;
+    }
+    let active = true;
+    async function loadAll() {
+      try {
+        const currentInfo = await read<ClassroomInfo>(
+          await api.api.classroom[':id'].$get({ param: { id: sessionId } }),
+        );
+        if (!active) return;
+        setInfo(currentInfo);
+        setLoadedAt(Date.now());
+        setNowTick(Date.now());
+        setDenied(false);
+
+        const isParticipant = currentInfo.role !== 'observer';
+        const [msgList, boardData, obsList, assetList, logList, reviewList] =
+          await Promise.all([
+            read<ClassroomMessage[]>(
+              await api.api.classroom[':id'].messages.$get({
+                param: { id: sessionId },
+              }),
+            ),
+            read<ClassroomBoard | null>(
+              await api.api.classroom[':id'].whiteboard.$get({
+                param: { id: sessionId },
+              }),
+            ),
+            isParticipant
+              ? read<ClassroomObserver[]>(
+                  await api.api.classroom[':id'].observers.$get({
+                    param: { id: sessionId },
+                  }),
+                )
+              : Promise.resolve([]),
+            isParticipant
+              ? read<ClassroomAsset[]>(
+                  await api.api.classroom[':id'].assets.$get({
+                    param: { id: sessionId },
+                  }),
+                )
+              : Promise.resolve([]),
+            isParticipant && currentInfo.status === 'completed'
+              ? read<ClassroomLog[]>(
+                  await api.api.classroom[':id'].logs.$get({
+                    param: { id: sessionId },
+                  }),
+                )
+              : Promise.resolve([]),
+            isParticipant && currentInfo.status === 'completed'
+              ? read<ClassroomReview[]>(
+                  await api.api.classroom[':id'].reviews.$get({
+                    param: { id: sessionId },
+                  }),
+                )
+              : Promise.resolve([]),
+          ]);
+        if (!active) return;
+        setMessages(msgList);
+        setBoard(boardData ?? { version: 0, elements: [], grid: false });
+        setObservers(obsList);
+        setAssets(assetList);
+        setLogs(logList);
+        setReviews(reviewList);
+      } catch {
+        if (active) {
+          setInfo(null);
+          setDenied(true);
+        }
+      }
+    }
+    void loadAll();
+    const poll = setInterval(() => {
+      if (active) setRevision((n) => n + 1);
+    }, 10000);
+    return () => {
+      active = false;
+      clearInterval(poll);
+    };
+  }, [loadKey, sessionId]);
+
+  useEffect(() => {
+    const timer = setInterval(() => setNowTick(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const serverNowMs = info
+    ? new Date(info.serverNow).getTime() + Math.max(0, nowTick - loadedAt)
+    : 0;
+  const endsAtMs = info ? new Date(info.endsAt).getTime() : 0;
+  const msRemaining = info ? Math.max(0, endsAtMs - serverNowMs) : 0;
+  const showTimeoutWarning =
+    Boolean(info) &&
+    info?.status === 'in_progress' &&
+    msRemaining > 0 &&
+    msRemaining <= 5 * 60 * 1000 &&
+    !warningDismissed;
+
+  async function run(fn: () => Promise<void>, okMessage = 'Updated.') {
+    try {
+      await fn();
+      setNotice(okMessage);
+      setRevision((n) => n + 1);
+    } catch {
+      setNotice('Action could not be completed.');
+      setRevision((n) => n + 1);
+    }
+  }
+
+  async function requestObserverAccess() {
+    await run(async () => {
+      await read(
+        await api.api.classroom[':id'].observers.request.$post({
+          param: { id: sessionId },
+        }),
+      );
+    }, 'Observer request submitted. Waiting for both learner and tutor approval.');
+  }
+
+  async function sendMessage(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const body = String(new FormData(form).get('body') ?? '').trim();
+    if (!body) return;
+    await run(async () => {
+      await read(
+        await api.api.classroom[':id'].messages.$post({
+          param: { id: sessionId },
+          json: { body },
+        }),
+      );
+      form.reset();
+    }, 'Message sent.');
+  }
+
+  async function uploadAsset(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const file = new FormData(form).get('file');
+    if (!(file instanceof File) || file.size === 0) return;
+    await run(async () => {
+      await read(
+        await api.api.classroom[':id'].assets.$post({
+          param: { id: sessionId },
+          form: { file },
+        }),
+      );
+      form.reset();
+    }, 'Asset uploaded.');
+  }
+
+  async function downloadAsset(assetId: string) {
+    try {
+      const result = await read<{ url: string }>(
+        await api.api.classroom[':id'].assets[':assetId'].$get({
+          param: { id: sessionId, assetId },
+        }),
+      );
+      window.open(result.url, '_blank', 'noopener,noreferrer');
+    } catch {
+      setNotice('Asset download unavailable.');
+    }
+  }
+
+  async function saveLog(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    await run(async () => {
+      await read(
+        await api.api.classroom[':id'].logs.$put({
+          param: { id: sessionId },
+          json: {
+            topicsCovered: String(data.get('topicsCovered') ?? ''),
+            accomplishments:
+              String(data.get('accomplishments') ?? '').trim() || null,
+            homework: String(data.get('homework') ?? '').trim() || null,
+            nextSteps: String(data.get('nextSteps') ?? '').trim() || null,
+          },
+        }),
+      );
+    }, 'Session log saved.');
+  }
+
+  async function submitReview(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    const tags = data.getAll('tags').map(String);
+    await run(async () => {
+      await read(
+        await api.api.classroom[':id'].reviews.$post({
+          param: { id: sessionId },
+          json: {
+            rating: Number(data.get('rating')),
+            comment: String(data.get('comment') ?? '').trim() || null,
+            tags,
+          },
+        }),
+      );
+    }, 'Review submitted.');
+  }
+
+  function toggleObservers(allow: boolean) {
+    void run(async () => {
+      await read(
+        await api.api.classroom[':id'].observers.settings.$put({
+          param: { id: sessionId },
+          json: { allow },
+        }),
+      );
+    }, 'Observer setting updated.');
+  }
+
+  function handleObserverDecision(
+    targetUserId: string,
+    decision: 'approve' | 'revoke',
+  ) {
+    void run(
+      async () => {
+        await read(
+          await api.api.classroom[':id'].observers[':userId'].$post({
+            param: { id: sessionId, userId: targetUserId },
+            json: { decision },
+          }),
+        );
+      },
+      decision === 'approve' ? 'Observer approved.' : 'Observer revoked.',
+    );
+  }
+
+  const statusMeta = info ? classroomStatusDot(info.status) : null;
+
+  return (
+    <div className="flex h-[100dvh] flex-col overflow-hidden bg-[var(--tc-bg)]">
+      <header className="relative z-30 flex h-[52px] shrink-0 items-center justify-between gap-1 border-b border-[var(--tc-border)] bg-[var(--tc-surface)] px-2 sm:gap-2 sm:px-4">
+        <div className="flex min-w-0 items-center gap-1.5 sm:gap-2.5">
+          <Link
+            to="/"
+            aria-label="TechConnect Home"
+            className="flex shrink-0 items-center"
+          >
+            <BrandMark className="h-6 w-6" />
+          </Link>
+
+          <Link
+            to="/bookings"
+            aria-label="Back to bookings"
+            className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full px-1.5 text-xs font-medium text-[var(--tc-muted)] transition-colors hover:bg-[var(--tc-subtle)] hover:text-[var(--tc-ink)] sm:px-2"
+          >
+            <ArrowLeftIcon className="h-3.5 w-3.5" weight="regular" />
+            <span className="hidden sm:inline">Back</span>
+          </Link>
+
+          <span
+            aria-hidden="true"
+            className="hidden h-4 w-px bg-[var(--tc-border)] sm:block"
+          />
+
+          <h1 className="whitespace-nowrap text-[13px] font-semibold tracking-tight text-[var(--tc-ink)] sm:text-sm">
+            Classroom
+          </h1>
+
+          {info && (
+            <span className="hidden rounded-full bg-[var(--tc-subtle)] px-2 py-0.5 text-[11px] font-medium text-[var(--tc-muted)] md:inline-flex">
+              {info.role}
+            </span>
+          )}
+
+          {statusMeta && (
+            <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-medium text-[var(--tc-ink)] sm:gap-1.5 sm:text-xs">
+              {statusMeta.pulse ? (
+                <span className="relative flex h-1.5 w-1.5">
+                  <span className="tc-pulse-dot absolute inline-flex h-full w-full rounded-full bg-[#16A34A] dark:bg-[#4ADE80]" />
+                  <span
+                    className={`relative inline-flex h-1.5 w-1.5 rounded-full ${statusMeta.dot}`}
+                  />
+                </span>
+              ) : (
+                <span
+                  className={`h-1.5 w-1.5 rounded-full ${statusMeta.dot}`}
+                />
+              )}
+              <span>{statusMeta.label}</span>
+            </span>
+          )}
+        </div>
+
+        <div className="flex shrink-0 items-center justify-center">
+          {info?.status === 'in_progress' && (
+            <div className="inline-flex items-center gap-1 rounded-full bg-[var(--tc-subtle)] px-2 py-1 text-[11px] text-[var(--tc-muted)] sm:gap-1.5 sm:px-3 sm:text-xs">
+              <ClockIcon
+                className="h-3.5 w-3.5 shrink-0 text-[var(--accent-ink)]"
+                weight="regular"
+              />
+              <span className="hidden sm:inline">Remaining:</span>
+              <strong className="tc-meta-mono text-[var(--tc-ink)]">
+                {msRemaining > 0
+                  ? formatCountdown(msRemaining)
+                  : 'Session time ended'}
+              </strong>
+            </div>
+          )}
+        </div>
+
+        <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
+          {info?.role === 'tutor' && info.status === 'in_progress' && (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="hidden h-8 px-3 text-xs md:inline-flex"
+              onClick={() =>
+                void run(async () => {
+                  await read(
+                    await api.api.marketplace.bookings[':id'].actions.$post({
+                      param: { id: sessionId },
+                      json: { action: 'complete' },
+                    }),
+                  );
+                }, 'Session marked completed.')
+              }
+            >
+              Complete session
+            </Button>
+          )}
+
+          {info && info.role !== 'observer' && (
+            <div className="relative">
+              <button
+                type="button"
+                aria-label="Observer mode"
+                aria-expanded={observerOpen}
+                title="Observer mode"
+                onClick={() => setObserverOpen((v) => !v)}
+                className={
+                  observerOpen || info.allowObservers
+                    ? 'relative grid h-8 w-8 place-items-center rounded-full bg-[var(--accent-soft)] text-[var(--accent-ink)] transition-colors'
+                    : 'relative grid h-8 w-8 place-items-center rounded-full bg-[var(--tc-subtle)] text-[var(--tc-muted)] transition-colors hover:text-[var(--tc-ink)]'
+                }
+              >
+                <ShieldCheckIcon className="h-4 w-4" weight="regular" />
+                {info.allowObservers && (
+                  <span className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-[#16A34A] dark:bg-[#4ADE80]" />
+                )}
+              </button>
+
+              {observerOpen && (
+                <div className="absolute right-0 top-full z-40 mt-2 w-72 rounded-2xl border border-[var(--tc-border)] bg-[var(--tc-surface)] p-4 shadow-xl sm:w-80">
+                  <ObserverControls
+                    info={info}
+                    observers={observers}
+                    onToggleAllow={toggleObservers}
+                    onDecision={handleObserverDecision}
+                  />
+                </div>
+              )}
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={toggleTheme}
+            aria-label={dark ? 'Switch to light theme' : 'Switch to dark theme'}
+            className="grid h-8 w-8 place-items-center rounded-full bg-[var(--tc-subtle)] text-[var(--tc-muted)] transition-colors hover:text-[var(--tc-ink)]"
+          >
+            {dark ? (
+              <SunIcon className="h-4 w-4" weight="regular" />
+            ) : (
+              <MoonIcon className="h-4 w-4" weight="regular" />
+            )}
+          </button>
+
+          {info && (
+            <button
+              type="button"
+              aria-label="Reload board"
+              title="Reload board"
+              onClick={() => void boardReloadRef.current?.()}
+              className="grid h-8 w-8 place-items-center rounded-full bg-[var(--tc-subtle)] text-[var(--tc-muted)] transition-colors hover:text-[var(--tc-ink)]"
+            >
+              <ArrowsClockwiseIcon className="h-4 w-4" weight="regular" />
+            </button>
+          )}
+
+          {info && (
+            <button
+              type="button"
+              aria-label={
+                railCollapsed ? 'Show inspector rail' : 'Hide inspector rail'
+              }
+              title={
+                railCollapsed ? 'Show inspector rail' : 'Hide inspector rail'
+              }
+              onClick={() => setRailCollapsed((v) => !v)}
+              className="hidden h-8 w-8 place-items-center rounded-full bg-[var(--tc-subtle)] text-[var(--tc-muted)] transition-colors hover:text-[var(--tc-ink)] lg:grid"
+            >
+              <SidebarSimpleIcon className="h-4 w-4" weight="regular" />
+            </button>
+          )}
+        </div>
+      </header>
+
+      {showTimeoutWarning && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="timeout-warning-title"
+          className="fixed inset-0 z-50 grid place-items-center bg-black/60 p-4"
+        >
+          <div className="max-w-md space-y-4 rounded-3xl border border-[var(--tc-border)] bg-[var(--tc-surface)] p-6 text-[var(--tc-ink)] shadow-2xl">
+            <h2
+              id="timeout-warning-title"
+              className="text-xl font-bold tracking-tight"
+            >
+              5-minute session timeout warning
+            </h2>
+            <p className="text-sm leading-relaxed text-[var(--tc-muted)]">
+              This session ends in{' '}
+              <span className="tc-meta-mono font-semibold text-[var(--tc-ink)]">
+                {formatCountdown(msRemaining)}
+              </span>{' '}
+              ({info ? formatManila(info.endsAt) : ''} Asia/Manila). Video and
+              whiteboard edits will lock when time expires.
+            </p>
+            <Button type="button" onClick={() => setWarningDismissed(true)}>
+              Acknowledge
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {!userId && (
+        <main className="grid flex-1 place-items-center p-6">
+          <div className="w-full max-w-md rounded-3xl bg-[var(--tc-surface)] p-6 shadow-[var(--tc-shadow)]">
+            <h2 className="text-xl font-bold text-[var(--tc-ink)]">
+              Classroom
+            </h2>
+            <p className="mt-2 text-sm text-[var(--tc-muted)]">
+              <Link
+                to="/identity"
+                className="font-semibold text-[var(--accent-ink)] underline"
+              >
+                Sign in
+              </Link>{' '}
+              to enter the classroom.
+            </p>
+          </div>
+        </main>
+      )}
+
+      {userId && denied && !info && (
+        <main className="grid flex-1 place-items-center p-6">
+          <section className="w-full max-w-md space-y-4 rounded-3xl bg-[var(--tc-surface)] p-6 shadow-[var(--tc-shadow)]">
+            <h2 className="text-xl font-bold text-[var(--tc-ink)]">
+              Classroom
+            </h2>
+            <p className="text-sm text-[var(--tc-muted)]">
+              Classroom access denied or observer approval is still pending both
+              learner and tutor consent.
+            </p>
+            <Button type="button" onClick={() => void requestObserverAccess()}>
+              Request observer access
+            </Button>
+          </section>
+        </main>
+      )}
+
+      {info && (
+        <main className="flex min-h-0 flex-1 flex-col overflow-hidden">
+          <div className="flex min-h-0 flex-1 overflow-hidden">
+            <div
+              className={
+                mobileTab === 'board'
+                  ? 'min-w-0 flex-1'
+                  : 'hidden min-w-0 flex-1 lg:block'
+              }
+            >
+              {board && (
+                <BoardCanvas
+                  initial={board}
+                  readOnly={!info.canWriteWhiteboard || msRemaining <= 0}
+                  reloadRef={boardReloadRef}
+                  save={async (scene, version) => {
+                    const res = await read<{ version: number }>(
+                      await api.api.classroom[':id'].whiteboard.$put({
+                        param: { id: sessionId },
+                        json: { ...scene, version },
+                      }),
+                    );
+                    return res.version;
+                  }}
+                  load={async () => {
+                    const next = await read<ClassroomBoard | null>(
+                      await api.api.classroom[':id'].whiteboard.$get({
+                        param: { id: sessionId },
+                      }),
+                    );
+                    return next ?? { version: 0, elements: [], grid: false };
+                  }}
+                />
+              )}
+            </div>
+
+            {!isDesktop && (
+              <div
+                className={
+                  mobileTab === 'video'
+                    ? 'flex flex-1 flex-col justify-center bg-[var(--tc-surface)] p-4'
+                    : ''
+                }
+              >
+                <VideoRoom
+                  canJoin={info.canJoinVideo && msRemaining > 0}
+                  isObserver={info.role === 'observer'}
+                  compact={false}
+                  displayMode={mobileTab === 'video' ? 'fullscreen' : 'pip'}
+                  pipCollapsed={pipCollapsed}
+                  onTogglePipCollapsed={setPipCollapsed}
+                  onExpandFromPip={() => setMobileTab('video')}
+                  fetchToken={async () =>
+                    read<ClassroomVideoToken>(
+                      await api.api.classroom[':id'].join.$post({
+                        param: { id: sessionId },
+                      }),
+                    )
+                  }
+                  onRevokedOrDenied={() => setRevision((n) => n + 1)}
+                />
+              </div>
+            )}
+
+            {!isDesktop && mobileTab !== 'board' && mobileTab !== 'video' && (
+              <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-[var(--tc-surface)]">
+                {mobileTab === 'chat' && (
+                  <SessionChatPanel
+                    messages={messages}
+                    canWrite={info.canWriteMessages}
+                    onSend={sendMessage}
+                  />
+                )}
+
+                {mobileTab === 'assets' && (
+                  <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+                    {info.role !== 'observer' && (
+                      <SessionAssetsPanel
+                        assets={assets}
+                        canUpload={info.canWriteMessages}
+                        onUpload={uploadAsset}
+                        onDownload={(id) => void downloadAsset(id)}
+                      />
+                    )}
+                    {info.role !== 'observer' &&
+                      info.status === 'completed' && (
+                        <div className="p-3">
+                          <CompletedSessionForms
+                            logs={logs}
+                            reviews={reviews}
+                            onSaveLog={saveLog}
+                            onSubmitReview={submitReview}
+                          />
+                        </div>
+                      )}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {isDesktop && !railCollapsed && (
+              <aside className="flex min-h-0 w-[340px] shrink-0 flex-col border-l border-[var(--tc-border)] bg-[var(--tc-surface)]">
+                <div className="shrink-0 border-b border-[var(--tc-border)] p-3">
+                  <VideoRoom
+                    canJoin={info.canJoinVideo && msRemaining > 0}
+                    isObserver={info.role === 'observer'}
+                    fetchToken={async () =>
+                      read<ClassroomVideoToken>(
+                        await api.api.classroom[':id'].join.$post({
+                          param: { id: sessionId },
+                        }),
+                      )
+                    }
+                    onRevokedOrDenied={() => setRevision((n) => n + 1)}
+                  />
+                </div>
+
+                <div className="shrink-0 border-b border-[var(--tc-border)] bg-[var(--tc-bg)]/50 p-1.5">
+                  <div className="grid grid-cols-3 gap-1">
+                    {(
+                      [
+                        { id: 'chat', label: 'Chat' },
+                        { id: 'assets', label: 'Assets' },
+                        { id: 'session', label: 'Session' },
+                      ] as const
+                    ).map((t) => {
+                      const active = railTab === t.id;
+                      return (
+                        <button
+                          key={t.id}
+                          type="button"
+                          onClick={() => setRailTab(t.id)}
+                          className={
+                            active
+                              ? 'rounded-full bg-[#18181B] px-3 py-1.5 text-xs font-semibold text-white dark:bg-[#F4F4F5] dark:text-[#18181B]'
+                              : 'rounded-full px-3 py-1.5 text-xs font-medium text-[var(--tc-muted)] transition-colors hover:bg-[var(--tc-subtle)] hover:text-[var(--tc-ink)]'
+                          }
+                        >
+                          {t.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+                  {railTab === 'chat' && (
+                    <SessionChatPanel
+                      messages={messages}
+                      canWrite={info.canWriteMessages}
+                      onSend={sendMessage}
+                    />
+                  )}
+
+                  {railTab === 'assets' &&
+                    (info.role !== 'observer' ? (
+                      <SessionAssetsPanel
+                        assets={assets}
+                        canUpload={info.canWriteMessages}
+                        onUpload={uploadAsset}
+                        onDownload={(id) => void downloadAsset(id)}
+                      />
+                    ) : (
+                      <p className="p-4 text-xs text-[var(--tc-muted)]">
+                        Session asset uploads are disabled in observer mode.
+                      </p>
+                    ))}
+
+                  {railTab === 'session' && (
+                    <div className="flex-1 space-y-4 overflow-y-auto p-3.5">
+                      <div className="space-y-1.5 rounded-2xl bg-[var(--tc-subtle)] p-3 text-xs">
+                        <p className="font-semibold text-[var(--tc-ink)]">
+                          Role: {info.role} · Status: {info.status}
+                        </p>
+                        <p className="tc-meta-mono text-[11px] text-[var(--tc-muted)]">
+                          {formatManila(info.startsAt)} –{' '}
+                          {formatManila(info.endsAt)} · Asia/Manila
+                        </p>
+                      </div>
+
+                      {info.role !== 'observer' && (
+                        <ObserverControls
+                          info={info}
+                          observers={observers}
+                          onToggleAllow={toggleObservers}
+                          onDecision={handleObserverDecision}
+                        />
+                      )}
+
+                      {info.role !== 'observer' &&
+                        info.status === 'completed' && (
+                          <CompletedSessionForms
+                            logs={logs}
+                            reviews={reviews}
+                            onSaveLog={saveLog}
+                            onSubmitReview={submitReview}
+                          />
+                        )}
+                    </div>
+                  )}
+                </div>
+
+                {notice && (
+                  <p
+                    role="status"
+                    className="shrink-0 border-t border-[var(--tc-border)] px-3 py-1.5 text-[11px] font-medium text-[var(--tc-muted)]"
+                  >
+                    {notice}
+                  </p>
+                )}
+              </aside>
+            )}
+          </div>
+
+          <nav
+            aria-label="Classroom sections"
+            className="grid h-14 shrink-0 grid-cols-4 gap-1 border-t border-[var(--tc-border)] bg-[var(--tc-surface)] px-2 py-1.5 lg:hidden"
+          >
+            {(
+              [
+                { id: 'board', label: 'Board', Icon: PenNibIcon },
+                { id: 'video', label: 'Video', Icon: VideoCameraIcon },
+                { id: 'chat', label: 'Chat', Icon: ChatCircleDotsIcon },
+                { id: 'assets', label: 'Assets', Icon: PaperclipIcon },
+              ] as const
+            ).map(({ id, label, Icon }) => {
+              const active = mobileTab === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setMobileTab(id)}
+                  className={
+                    active
+                      ? 'flex flex-col items-center justify-center gap-0.5 rounded-2xl bg-[#18181B] text-[11px] font-semibold text-white dark:bg-[#F4F4F5] dark:text-[#18181B]'
+                      : 'flex flex-col items-center justify-center gap-0.5 rounded-2xl text-[11px] font-medium text-[var(--tc-muted)]'
+                  }
+                >
+                  <Icon className="h-4 w-4" weight="regular" />
+                  <span>{label}</span>
+                </button>
+              );
+            })}
+          </nav>
+        </main>
+      )}
+    </div>
+  );
+}

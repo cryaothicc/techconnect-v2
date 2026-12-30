@@ -1,0 +1,204 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  color-scheme: light;
+  --accent: #234ed8;
+  --accent-hover: #1b3eb0;
+  --accent-soft: color-mix(in srgb, var(--accent) 10%, transparent);
+  --accent-ink: #1d43bc;
+  --tc-bg: #f8f7f4;
+  --tc-surface: #ffffff;
+  --tc-subtle: #f1efe9;
+  --tc-hover: #e8e5dc;
+  --tc-ink: #18181b;
+  --tc-muted: #52525b;
+  --tc-faint: #71717a;
+  --tc-border: #e4e1d8;
+  --tc-dashed: #d4d4d8;
+  --tc-shadow: 0 8px 30px -12px rgba(24, 24, 27, 0.08);
+  --tc-cobalt: var(--accent);
+  --tc-cobalt-hover: var(--accent-hover);
+  --tc-cobalt-soft: var(--accent-soft);
+  --tc-cobalt-ink: var(--accent-ink);
+  --tc-font-mono:
+    ui-monospace, "JetBrains Mono", "Cascadia Mono", "SFMono-Regular", Menlo,
+    Consolas, monospace;
+  background-color: var(--tc-bg);
+  color: var(--tc-ink);
+  font-family:
+    "Plus Jakarta Sans", "Onest", "DM Sans", "Segoe UI Variable", system-ui,
+    -apple-system, sans-serif;
+}
+
+.dark {
+  color-scheme: dark;
+  --accent: #557df2;
+  --accent-hover: #6c90f6;
+  --accent-soft: color-mix(in srgb, var(--accent) 15%, transparent);
+  --accent-ink: #9cb6ff;
+  --tc-bg: #0e0e11;
+  --tc-surface: #17171c;
+  --tc-subtle: #202027;
+  --tc-hover: #282831;
+  --tc-ink: #f4f4f5;
+  --tc-muted: #a1a1aa;
+  --tc-faint: #71717a;
+  --tc-border: #272730;
+  --tc-dashed: #2e2e38;
+  --tc-shadow: 0 10px 30px -12px rgba(0, 0, 0, 0.55);
+  --tc-cobalt: var(--accent);
+  --tc-cobalt-hover: var(--accent-hover);
+  --tc-cobalt-soft: var(--accent-soft);
+  --tc-cobalt-ink: var(--accent-ink);
+}
+
+@layer base {
+  body {
+    background-color: var(--tc-bg);
+    color: var(--tc-ink);
+    font-weight: 400;
+  }
+
+  h1,
+  h2,
+  h3 {
+    letter-spacing: -0.025em;
+  }
+
+  main
+    :is(
+      input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+      select,
+      textarea
+    ):not(.excalidraw *) {
+    background-color: var(--tc-subtle);
+    border: 1px solid transparent;
+    color: var(--tc-ink);
+    transition:
+      background-color 150ms ease,
+      box-shadow 150ms ease,
+      border-color 150ms ease;
+  }
+
+  main
+    :is(
+      input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+      select,
+      textarea
+    ):not(.excalidraw *):focus-visible {
+    outline: none;
+    background-color: var(--tc-surface);
+    border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
+  }
+
+  main input[type="file"]:not(.excalidraw *) {
+    display: block;
+    width: 100%;
+    max-width: 100%;
+    cursor: pointer;
+    border-radius: 14px;
+    border: 1px dashed var(--tc-dashed);
+    background-color: var(--tc-subtle);
+    padding: 0.5rem 0.625rem;
+    font-size: 0.875rem;
+    color: var(--tc-muted);
+  }
+
+  main input[type="file"]:not(.excalidraw *)::file-selector-button {
+    margin-right: 0.75rem;
+    cursor: pointer;
+    border-radius: 9999px;
+    border: none;
+    background-color: var(--accent);
+    padding: 0.375rem 0.875rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: #ffffff;
+    transition: background-color 150ms ease;
+  }
+
+  main input[type="file"]:not(.excalidraw *)::file-selector-button:hover {
+    background-color: var(--accent-hover);
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.tc-meta-mono {
+  font-family: var(--tc-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.tc-spotlight-banner {
+  background-color: #234ed8;
+}
+
+.dark .tc-spotlight-banner {
+  background-color: #2748ad;
+}
+
+.tc-tile-cobalt {
+  background-color: var(--accent);
+  color: #ffffff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25);
+}
+
+.tc-tile-neutral {
+  background-color: var(--tc-surface);
+  color: var(--tc-ink);
+  border: 1px solid var(--tc-border);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6);
+}
+
+.dark .tc-tile-neutral {
+  background-color: #23242c;
+  color: var(--tc-ink);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+.tc-tile-glass {
+  background-color: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+}
+
+@keyframes tc-pulse-ring {
+  0% {
+    transform: scale(0.95);
+    opacity: 0.7;
+  }
+  70% {
+    transform: scale(2);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(2);
+    opacity: 0;
+  }
+}
+
+.tc-pulse-dot {
+  animation: tc-pulse-ring 2.2s cubic-bezier(0.24, 0, 0.38, 1) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tc-pulse-dot {
+    animation: none;
+  }
+}
+
+.excalidraw .undo-redo-buttons,
+.excalidraw .undo-button-container,
+.excalidraw .redo-button-container,
+.excalidraw .App-toolbar-content > div:has([aria-label="Undo"]),
+.excalidraw [aria-label="Undo"],
+.excalidraw [aria-label="Redo"] {
+  display: none !important;
+}
