@@ -115,6 +115,11 @@ export function communityRoutes(getRuntime: () => IdentityHttpRuntime | null) {
         );
       },
     )
+    .get('/resources/mine', async (c) =>
+      c.json(
+        await service(c.get('runtime')).listOwnPendingResources(c.get('actor')),
+      ),
+    )
     .post('/resources/:id/download', async (c) =>
       c.json(
         await service(c.get('runtime')).downloadResource(
@@ -123,6 +128,14 @@ export function communityRoutes(getRuntime: () => IdentityHttpRuntime | null) {
         ),
       ),
     )
+    .delete('/resources/:id', async (c) => {
+      await service(c.get('runtime')).deleteResource(
+        c.get('actor'),
+        id(c.req.param('id')),
+        c.get('correlationId'),
+      );
+      return c.json({ ok: true });
+    })
     .get('/admin/resources', async (c) =>
       c.json(
         await service(c.get('runtime')).listPendingResources(c.get('actor')),
@@ -283,6 +296,22 @@ export function communityRoutes(getRuntime: () => IdentityHttpRuntime | null) {
         return c.json({ ok: true });
       },
     )
+    .delete('/commons/posts/:id', async (c) => {
+      await service(c.get('runtime')).deletePost(
+        c.get('actor'),
+        id(c.req.param('id')),
+        c.get('correlationId'),
+      );
+      return c.json({ ok: true });
+    })
+    .delete('/commons/replies/:id', async (c) => {
+      await service(c.get('runtime')).deleteReply(
+        c.get('actor'),
+        id(c.req.param('id')),
+        c.get('correlationId'),
+      );
+      return c.json({ ok: true });
+    })
     .get('/admin/commons/flagged', async (c) =>
       c.json(
         await service(c.get('runtime')).listFlaggedCommons(c.get('actor')),

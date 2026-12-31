@@ -91,6 +91,7 @@ export interface CommunityRepository {
     viewerId: string,
     search: ResourceSearch,
   ): Promise<ResourceListItem[]>;
+  listOwnPendingResources(uploaderId: string): Promise<ResourceListItem[]>;
   listPendingResources(): Promise<PendingResourceItem[]>;
   updateResourceModeration(
     id: string,
@@ -98,6 +99,7 @@ export interface CommunityRepository {
     reviewedBy: string,
     reviewedAt: Date,
   ): Promise<void>;
+  deleteResource(id: string): Promise<boolean>;
   incrementDownloadCount(id: string): Promise<ResourceData | null>;
 
   insertAnnouncement(announcement: AnnouncementRecord): Promise<void>;
@@ -119,6 +121,7 @@ export interface CommunityRepository {
     }[]
   >;
   updatePostModeration(id: string, status: ModerationStatus): Promise<void>;
+  deletePost(id: string): Promise<boolean>;
   setAcceptedReply(postId: string, replyId: string): Promise<void>;
 
   insertReply(reply: {
@@ -132,6 +135,7 @@ export interface CommunityRepository {
   getReply(id: string, viewerId?: string): Promise<StudyReplyRecord | null>;
   listReplies(viewerId: string, postId: string): Promise<StudyReplyRecord[]>;
   updateReplyModeration(id: string, status: ModerationStatus): Promise<void>;
+  deleteReply(id: string): Promise<boolean>;
 
   setPostVote(postId: string, userId: string, helpful: boolean): Promise<void>;
   setReplyVote(

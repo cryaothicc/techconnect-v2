@@ -27,6 +27,7 @@ export default function VideoRoom({
   pipCollapsed = false,
   onTogglePipCollapsed,
   onExpandFromPip,
+  readOnly = false,
 }: {
   canJoin: boolean;
   isObserver: boolean;
@@ -37,6 +38,7 @@ export default function VideoRoom({
   pipCollapsed?: boolean;
   onTogglePipCollapsed?: (collapsed: boolean) => void;
   onExpandFromPip?: () => void;
+  readOnly?: boolean;
 }) {
   const roomRef = useRef<Room | null>(null);
   const mediaRef = useRef<HTMLDivElement | null>(null);
@@ -211,6 +213,7 @@ export default function VideoRoom({
   const statusLabel = connected ? 'Live' : canJoin ? 'Room ready' : 'Offline';
 
   if (isPip) {
+    if (readOnly) return null;
     const sideClass = pipSide === 'right' ? 'right-3' : 'left-3';
     return (
       <div
@@ -315,15 +318,23 @@ export default function VideoRoom({
         <div className="pointer-events-none absolute left-2.5 top-2.5 z-10 inline-flex items-center gap-1.5 rounded-full bg-black/55 px-2.5 py-1 text-[11px] font-medium text-zinc-100 backdrop-blur-sm">
           <span
             className={`h-1.5 w-1.5 rounded-full ${
-              connected
-                ? 'bg-[#16A34A] dark:bg-[#4ADE80]'
-                : canJoin
-                  ? 'bg-[var(--accent)]'
-                  : 'bg-[var(--tc-faint)]'
+              readOnly
+                ? 'bg-[var(--tc-faint)]'
+                : connected
+                  ? 'bg-[#16A34A] dark:bg-[#4ADE80]'
+                  : canJoin
+                    ? 'bg-[var(--accent)]'
+                    : 'bg-[var(--tc-faint)]'
             }`}
           />
           <span>
-            {connected ? 'Connected' : canJoin ? 'Room ready' : 'Offline'}
+            {readOnly
+              ? 'Audit view'
+              : connected
+                ? 'Connected'
+                : canJoin
+                  ? 'Room ready'
+                  : 'Offline'}
           </span>
         </div>
 
@@ -335,18 +346,28 @@ export default function VideoRoom({
               }
               weight="duotone"
             />
-            <Button
-              type="button"
-              size="sm"
-              disabled={!canJoin || joining}
-              onClick={() => void join()}
-            >
-              {joining ? 'Joining…' : 'Join video room'}
-            </Button>
-            {!canJoin && (
+            {readOnly ? (
               <p className="max-w-[240px] text-[11px] text-zinc-400">
-                Video room is available only while the session is in progress.
+                Read-only audit view. Live media controls are disabled for
+                admins.
               </p>
+            ) : (
+              <>
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={!canJoin || joining}
+                  onClick={() => void join()}
+                >
+                  {joining ? 'Joining…' : 'Join video room'}
+                </Button>
+                {!canJoin && (
+                  <p className="max-w-[240px] text-[11px] text-zinc-400">
+                    Video room is available only while the session is in
+                    progress.
+                  </p>
+                )}
+              </>
             )}
           </div>
         ) : (

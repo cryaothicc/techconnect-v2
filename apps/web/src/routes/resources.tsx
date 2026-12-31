@@ -6,6 +6,7 @@ import {
   FileImageIcon,
   FilePdfIcon,
   MagnifyingGlassIcon,
+  TrashIcon,
   UploadSimpleIcon,
 } from '@phosphor-icons/react';
 import { createFileRoute, Link } from '@tanstack/react-router';
@@ -67,17 +68,20 @@ function ResourcesPage() {
   const [q, setQ] = useState('');
   const [query, setQuery] = useState('');
   const [resources, setResources] = useState<ResourceItem[]>([]);
+  const [ownPending, setOwnPending] = useState<ResourceItem[]>([]);
   const [pending, setPending] = useState<PendingResource[]>([]);
   const [shareOpen, setShareOpen] = useState(false);
   const [previewItem, setPreviewItem] = useState<ResourceItem | null>(null);
   const [revision, setRevision] = useState(0);
 
+  const isAdmin = Boolean(me?.roles.includes('admin'));
   const loadKey = userId ? `${userId}:${subjectId}:${query}:${revision}` : null;
 
   useEffect(() => {
     if (!loadKey) {
       setMe(null);
       setResources([]);
+      setOwnPending([]);
       setPending([]);
       return;
     }
@@ -96,15 +100,24 @@ function ResourcesPage() {
             })
             .then((r) => read<ResourceItem[]>(r)),
         ]);
-        const queue = person.roles.includes('admin')
-          ? await read<PendingResource[]>(
-              await api.api.community.admin.resources.$get(),
-            )
-          : [];
+        const [queue, mine] = await Promise.all([
+          person.roles.includes('admin')
+            ? read<PendingResource[]>(
+                await api.api.community.admin.resources.$get(),
+              )
+            : Promise.resolve([] as PendingResource[]),
+          !person.roles.includes('admin')
+            ? api.api.community.resources.mine
+                .$get()
+                .then((r) => read<ResourceItem[]>(r))
+                .catch((): ResourceItem[] => [])
+            : Promise.resolve([] as ResourceItem[]),
+        ]);
         if (!active) return;
         setMe(person);
         setSubjects(subjectList);
         setResources(resourceList);
+        setOwnPending(mine);
         setPending(queue);
       } catch {
         if (active) toastRef.current.error('Could not load resources.');
@@ -183,7 +196,7 @@ function ResourcesPage() {
               Approved CIT study guides, lab reviewers, and reference sheets.
             </p>
           </div>
-          {userId && (
+          {userId && !isAdmin && (
             <Button
               type="button"
               variant="outline"
@@ -281,7 +294,7 @@ function ResourcesPage() {
                       by {r.uploaderDisplayName} · {r.originalFilename}
                     </p>
 
-                    <div className="mt-auto grid grid-cols-[auto_minmax(0,1fr)] gap-2 pt-4">
+                    <div className="mt-auto flex flex-wrap items-center gap-2 pt-4">
                       <Button
                         type="button"
                         variant="ghost"
@@ -295,6 +308,7 @@ function ResourcesPage() {
                         type="button"
                         variant="outline"
                         size="sm"
+                        className="flex-1"
                         onClick={() => void download(r.id)}
                       >
                         <DownloadSimpleIcon
@@ -303,6 +317,28 @@ function ResourcesPage() {
                         />
                         <span>Download ({r.downloadCount})</span>
                       </Button>
+                      {isAdmin && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          aria-label={`Delete ${r.title}`}
+                          onClick={() =>
+                            void run(async () => {
+                              await read(
+                                await api.api.community.resources[':id'].$delete(
+                                  {
+                                    param: { id: r.id },
+                                  },
+                                ),
+                              );
+                            }, 'Resource deleted.')
+                          }
+                        >
+                          <TrashIcon className="h-3.5 w-3.5" weight="regular" />
+                          <span>Delete</span>
+                        </Button>
+                      )}
                     </div>
                   </article>
                 ))}
@@ -311,7 +347,11 @@ function ResourcesPage() {
               <EmptyState
                 icon={BookOpenIcon}
                 title="No approved resources match your filter"
-                description="Reset your track or search query, or share a study guide for admin review."
+                description={
+                  isAdmin
+                    ? 'Reset your track or search query to inspect approved resources.'
+                    : 'Reset your track or search query, or share a study guide for admin review.'
+                }
                 action={
                   <>
                     {(subjectId || query) && (
@@ -328,24 +368,74 @@ function ResourcesPage() {
                         Reset filters
                       </Button>
                     )}
-                    <Button
-                      type="button"
-                      size="sm"
-                      onClick={() => setShareOpen(true)}
-                    >
-                      <UploadSimpleIcon
-                        className="h-3.5 w-3.5"
-                        weight="regular"
-                      />
-                      <span>Share resource</span>
-                    </Button>
+                    {!isAdmin && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        onClick={() => setShareOpen(true)}
+                      >
+                        <UploadSimpleIcon
+                          className="h-3.5 w-3.5"
+                          weight="regular"
+                        />
+                        <span>Share resource</span>
+                      </Button>
+                    )}
                   </>
                 }
               />
             )}
           </section>
 
-          {me?.roles.includes('admin') && (
+          {!isAdmin && ownPending.length > 0 && (
+            <section className="space-y-3 rounded-3xl bg-[var(--tc-surface)] p-6 shadow-[var(--tc-shadow)]">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-base font-semibold text-[var(--tc-ink)]">
+                  Your pending uploads
+                </h2>
+                <span className="tc-meta-mono rounded-full bg-[var(--tc-subtle)] px-2.5 py-0.5 text-xs text-[var(--tc-muted)]">
+                  {ownPending.length}
+                </span>
+              </div>
+              <div className="space-y-2.5">
+                {ownPending.map((item) => (
+                  <article
+                    key={item.id}
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[var(--tc-subtle)] p-4"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-semibold text-[var(--tc-ink)]">
+                        {item.title}
+                      </p>
+                      <p className="truncate text-xs text-[var(--tc-muted)]">
+                        {item.subjectName} · {item.originalFilename} · Pending
+                        admin review
+                      </p>
+                    </div>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() =>
+                        void run(async () => {
+                          await read(
+                            await api.api.community.resources[':id'].$delete({
+                              param: { id: item.id },
+                            }),
+                          );
+                        }, 'Pending upload removed.')
+                      }
+                    >
+                      <TrashIcon className="h-3.5 w-3.5" weight="regular" />
+                      <span>Delete</span>
+                    </Button>
+                  </article>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {isAdmin && (
             <section className="space-y-4 rounded-3xl bg-[var(--tc-surface)] p-6 shadow-[var(--tc-shadow)]">
               <h2 className="text-lg font-semibold text-[var(--tc-ink)]">
                 Pending resource approvals
@@ -489,7 +579,7 @@ function ResourcesPage() {
       </Modal>
 
       <Modal
-        open={Boolean(userId && shareOpen)}
+        open={Boolean(userId && !isAdmin && shareOpen)}
         onClose={() => setShareOpen(false)}
         title="Submit a resource"
         subtitle="PDF, JPEG, or PNG up to 5 MiB. Uploads are reviewed before appearing in the library."

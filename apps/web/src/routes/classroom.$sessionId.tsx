@@ -24,6 +24,7 @@ import type {
   ClassroomObserver,
   ClassroomReview,
   ClassroomVideoToken,
+  IdentityMe,
   SentTipItem,
   TipMethodItem,
 } from '@techconnect/contracts';
@@ -100,6 +101,7 @@ function ClassroomPage() {
   const [nowTick, setNowTick] = useState(() => Date.now());
   const [warningDismissed, setWarningDismissed] = useState(false);
   const [denied, setDenied] = useState(false);
+  const [me, setMe] = useState<IdentityMe | null>(null);
   const [revision, setRevision] = useState(0);
 
   const [observers, setObservers] = useState<ClassroomObserver[]>([]);
@@ -144,17 +146,31 @@ function ClassroomPage() {
     let active = true;
     async function loadAll() {
       try {
-        const currentInfo = await read<ClassroomInfo>(
-          await api.api.classroom[':id'].$get({ param: { id: sessionId } }),
-        );
+        const [currentInfo, person] = await Promise.all([
+          read<ClassroomInfo>(
+            await api.api.classroom[':id'].$get({ param: { id: sessionId } }),
+          ),
+          api.api.identity.me
+            .$get()
+            .then((r) => read<IdentityMe>(r))
+            .catch(() => null),
+        ]);
         if (!active) return;
         setInfo(currentInfo);
+        setMe(person);
         setLoadedAt(Date.now());
         setNowTick(Date.now());
         setDenied(false);
 
+        const isAdminRole = Boolean(person?.roles.includes('admin'));
         const isParticipant = currentInfo.role !== 'observer';
+        const canReadMetadata = isParticipant || isAdminRole;
         const isCompleted = currentInfo.status === 'completed';
+        const canCheckTips =
+          !isAdminRole &&
+          currentInfo.role === 'learner' &&
+          currentInfo.tutorId !== userId &&
+          isCompleted;
         const [
           msgList,
           boardData,
@@ -181,28 +197,28 @@ function ClassroomPage() {
                 }),
               )
             : Promise.resolve([]),
-          isParticipant
+          canReadMetadata
             ? read<ClassroomAsset[]>(
                 await api.api.classroom[':id'].assets.$get({
                   param: { id: sessionId },
                 }),
               )
             : Promise.resolve([]),
-          isParticipant && isCompleted
+          canReadMetadata && isCompleted
             ? read<ClassroomLog[]>(
                 await api.api.classroom[':id'].logs.$get({
                   param: { id: sessionId },
                 }),
               )
             : Promise.resolve([]),
-          isParticipant && isCompleted
+          canReadMetadata && isCompleted
             ? read<ClassroomReview[]>(
                 await api.api.classroom[':id'].reviews.$get({
                   param: { id: sessionId },
                 }),
               )
             : Promise.resolve([]),
-          currentInfo.role === 'learner' && isCompleted
+          canCheckTips
             ? api.api.safety.tips.sent
                 .$get()
                 .then((r) => read<SentTipItem[]>(r))
@@ -242,6 +258,14 @@ function ClassroomPage() {
     return () => clearInterval(timer);
   }, []);
 
+  const isAdmin = Boolean(me?.roles.includes('admin'));
+  const canTipSession = Boolean(
+    info &&
+      !isAdmin &&
+      info.role === 'learner' &&
+      info.tutorId !== userId &&
+      info.status === 'completed',
+  );
   const serverNowMs = info
     ? new Date(info.serverNow).getTime() + Math.max(0, nowTick - loadedAt)
     : 0;
@@ -463,14 +487,26 @@ function ClassroomPage() {
             <BrandMark className="h-6 w-6" />
           </Link>
 
-          <Link
-            to="/bookings"
-            aria-label="Back to bookings"
-            className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full px-1.5 text-xs font-medium text-[var(--tc-muted)] transition-colors hover:bg-[var(--tc-subtle)] hover:text-[var(--tc-ink)] sm:px-2"
-          >
-            <ArrowLeftIcon className="h-3.5 w-3.5" weight="regular" />
-            <span className="hidden sm:inline">Back</span>
-          </Link>
+          {isAdmin ? (
+            <Link
+              to="/safety"
+              search={{ tab: 'admin' }}
+              aria-label="Back to Admin Session History"
+              className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full px-1.5 text-xs font-medium text-[var(--tc-muted)] transition-colors hover:bg-[var(--tc-subtle)] hover:text-[var(--tc-ink)] sm:px-2"
+            >
+              <ArrowLeftIcon className="h-3.5 w-3.5" weight="regular" />
+              <span className="hidden sm:inline">Back</span>
+            </Link>
+          ) : (
+            <Link
+              to="/bookings"
+              aria-label="Back to bookings"
+              className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full px-1.5 text-xs font-medium text-[var(--tc-muted)] transition-colors hover:bg-[var(--tc-subtle)] hover:text-[var(--tc-ink)] sm:px-2"
+            >
+              <ArrowLeftIcon className="h-3.5 w-3.5" weight="regular" />
+              <span className="hidden sm:inline">Back</span>
+            </Link>
+          )}
 
           <span
             aria-hidden="true"
@@ -524,7 +560,7 @@ function ClassroomPage() {
         </div>
 
         <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
-          {info?.role === 'tutor' && info.status === 'in_progress' && (
+          {!isAdmin && info?.role === 'tutor' && info.status === 'in_progress' && (
             <Button
               type="button"
               size="sm"
@@ -545,7 +581,7 @@ function ClassroomPage() {
             </Button>
           )}
 
-          {!isEnded && info && info.role !== 'observer' && (
+          {!isEnded && info && !isAdmin && info.role !== 'observer' && (
             <div className="relative">
               <button
                 type="button"
@@ -591,7 +627,7 @@ function ClassroomPage() {
             )}
           </button>
 
-          {!isEnded && info && (
+          {!isEnded && info && !isAdmin && (
             <button
               type="button"
               aria-label="Reload board"
@@ -703,26 +739,40 @@ function ClassroomPage() {
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                <Link
-                  to="/safety"
-                  className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[var(--tc-border)] bg-[var(--tc-surface)] px-3.5 text-xs font-medium text-[var(--tc-muted)] transition-colors hover:text-[var(--tc-ink)]"
-                >
-                  <ShieldWarningIcon className="h-3.5 w-3.5" weight="regular" />
-                  <span>Report issue</span>
-                </Link>
-                <Link
-                  to="/bookings"
-                  className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[var(--accent)] px-4 text-xs font-semibold text-white transition-colors hover:bg-[var(--accent-hover)]"
-                >
-                  <ArrowLeftIcon className="h-3.5 w-3.5" weight="bold" />
-                  <span>Back to Bookings</span>
-                </Link>
+                {!isAdmin && (
+                  <Link
+                    to="/safety"
+                    search={{ targetType: 'tutoring_session', targetId: info.id }}
+                    className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[var(--tc-border)] bg-[var(--tc-surface)] px-3.5 text-xs font-medium text-[var(--tc-muted)] transition-colors hover:text-[var(--tc-ink)]"
+                  >
+                    <ShieldWarningIcon className="h-3.5 w-3.5" weight="regular" />
+                    <span>Report issue</span>
+                  </Link>
+                )}
+                {isAdmin ? (
+                  <Link
+                    to="/safety"
+                    search={{ tab: 'admin' }}
+                    className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[var(--accent)] px-4 text-xs font-semibold text-white transition-colors hover:bg-[var(--accent-hover)]"
+                  >
+                    <ArrowLeftIcon className="h-3.5 w-3.5" weight="bold" />
+                    <span>Back to Session History</span>
+                  </Link>
+                ) : (
+                  <Link
+                    to="/bookings"
+                    className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[var(--accent)] px-4 text-xs font-semibold text-white transition-colors hover:bg-[var(--accent-hover)]"
+                  >
+                    <ArrowLeftIcon className="h-3.5 w-3.5" weight="bold" />
+                    <span>Back to Bookings</span>
+                  </Link>
+                )}
               </div>
             </section>
 
             <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start">
               <div className="space-y-6">
-                {info.role === 'learner' && info.status === 'completed' && (
+                {canTipSession && (
                   <section className="rounded-3xl bg-[var(--tc-surface)] p-5 shadow-[var(--tc-shadow)] sm:p-6">
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <div className="flex items-center gap-3">
@@ -762,25 +812,30 @@ function ClassroomPage() {
                   </section>
                 )}
 
-                {info.role !== 'observer' && info.status === 'completed' && (
-                  <section className="rounded-3xl bg-[var(--tc-surface)] p-5 shadow-[var(--tc-shadow)] sm:p-6">
-                    <div className="mb-3">
-                      <h3 className="text-base font-semibold text-[var(--tc-ink)]">
-                        Session wrap-up &amp; rating
-                      </h3>
-                      <p className="text-xs text-[var(--tc-muted)]">
-                        Save your session log notes and rate how the session
-                        went.
-                      </p>
-                    </div>
-                    <CompletedSessionForms
-                      logs={logs}
-                      reviews={reviews}
-                      onSaveLog={saveLog}
-                      onSubmitReview={submitReview}
-                    />
-                  </section>
-                )}
+                {(info.role !== 'observer' || isAdmin) &&
+                  info.status === 'completed' && (
+                    <section className="rounded-3xl bg-[var(--tc-surface)] p-5 shadow-[var(--tc-shadow)] sm:p-6">
+                      <div className="mb-3">
+                        <h3 className="text-base font-semibold text-[var(--tc-ink)]">
+                          {isAdmin
+                            ? 'Session wrap-up & ratings (read-only)'
+                            : 'Session wrap-up & rating'}
+                        </h3>
+                        <p className="text-xs text-[var(--tc-muted)]">
+                          {isAdmin
+                            ? 'Read-only session log and rating metadata.'
+                            : 'Save your session log notes and rate how the session went.'}
+                        </p>
+                      </div>
+                      <CompletedSessionForms
+                        logs={logs}
+                        reviews={reviews}
+                        readOnly={isAdmin}
+                        onSaveLog={saveLog}
+                        onSubmitReview={submitReview}
+                      />
+                    </section>
+                  )}
 
                 {info.status !== 'completed' && (
                   <section className="rounded-3xl border border-dashed border-[var(--tc-dashed)] bg-[var(--tc-surface)]/80 p-6 text-xs text-[var(--tc-muted)]">
@@ -791,7 +846,7 @@ function ClassroomPage() {
               </div>
 
               <div className="space-y-6">
-                {info.role !== 'observer' && (
+                {(info.role !== 'observer' || isAdmin) && (
                   <section className="rounded-3xl bg-[var(--tc-surface)] p-4 shadow-[var(--tc-shadow)]">
                     <h3 className="px-2 pb-1 text-sm font-semibold text-[var(--tc-ink)]">
                       Shared files
@@ -923,7 +978,9 @@ function ClassroomPage() {
               {board && (
                 <BoardCanvas
                   initial={board}
-                  readOnly={!info.canWriteWhiteboard || msRemaining <= 0}
+                  readOnly={
+                    !info.canWriteWhiteboard || msRemaining <= 0 || isAdmin
+                  }
                   reloadRef={boardReloadRef}
                   save={async (scene, version) => {
                     const res = await read<{ version: number }>(
@@ -955,8 +1012,9 @@ function ClassroomPage() {
                 }
               >
                 <VideoRoom
-                  canJoin={info.canJoinVideo && msRemaining > 0}
+                  canJoin={info.canJoinVideo && msRemaining > 0 && !isAdmin}
                   isObserver={info.role === 'observer'}
+                  readOnly={isAdmin}
                   compact={false}
                   displayMode={mobileTab === 'video' ? 'fullscreen' : 'pip'}
                   pipCollapsed={pipCollapsed}
@@ -979,17 +1037,17 @@ function ClassroomPage() {
                 {mobileTab === 'chat' && (
                   <SessionChatPanel
                     messages={messages}
-                    canWrite={info.canWriteMessages}
+                    canWrite={info.canWriteMessages && !isAdmin}
                     onSend={sendMessage}
                   />
                 )}
 
                 {mobileTab === 'assets' && (
                   <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-                    {info.role !== 'observer' && (
+                    {(info.role !== 'observer' || isAdmin) && (
                       <SessionAssetsPanel
                         assets={assets}
-                        canUpload={info.canWriteMessages}
+                        canUpload={info.canWriteMessages && !isAdmin}
                         onUpload={uploadAsset}
                         onDownload={(id) => void downloadAsset(id)}
                       />
@@ -1000,6 +1058,7 @@ function ClassroomPage() {
                           <CompletedSessionForms
                             logs={logs}
                             reviews={reviews}
+                            readOnly={isAdmin}
                             onSaveLog={saveLog}
                             onSubmitReview={submitReview}
                           />
@@ -1014,8 +1073,9 @@ function ClassroomPage() {
               <aside className="flex min-h-0 w-[340px] shrink-0 flex-col border-l border-[var(--tc-border)] bg-[var(--tc-surface)]">
                 <div className="shrink-0 border-b border-[var(--tc-border)] p-3">
                   <VideoRoom
-                    canJoin={info.canJoinVideo && msRemaining > 0}
+                    canJoin={info.canJoinVideo && msRemaining > 0 && !isAdmin}
                     isObserver={info.role === 'observer'}
+                    readOnly={isAdmin}
                     fetchToken={async () =>
                       read<ClassroomVideoToken>(
                         await api.api.classroom[':id'].join.$post({
@@ -1059,16 +1119,16 @@ function ClassroomPage() {
                   {railTab === 'chat' && (
                     <SessionChatPanel
                       messages={messages}
-                      canWrite={info.canWriteMessages}
+                      canWrite={info.canWriteMessages && !isAdmin}
                       onSend={sendMessage}
                     />
                   )}
 
                   {railTab === 'assets' &&
-                    (info.role !== 'observer' ? (
+                    (info.role !== 'observer' || isAdmin ? (
                       <SessionAssetsPanel
                         assets={assets}
-                        canUpload={info.canWriteMessages}
+                        canUpload={info.canWriteMessages && !isAdmin}
                         onUpload={uploadAsset}
                         onDownload={(id) => void downloadAsset(id)}
                       />
@@ -1090,7 +1150,7 @@ function ClassroomPage() {
                         </p>
                       </div>
 
-                      {info.role !== 'observer' && (
+                      {info.role !== 'observer' && !isAdmin && (
                         <ObserverControls
                           info={info}
                           observers={observers}
@@ -1104,6 +1164,7 @@ function ClassroomPage() {
                           <CompletedSessionForms
                             logs={logs}
                             reviews={reviews}
+                            readOnly={isAdmin}
                             onSaveLog={saveLog}
                             onSubmitReview={submitReview}
                           />

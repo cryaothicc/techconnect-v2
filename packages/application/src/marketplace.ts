@@ -188,6 +188,8 @@ export class MarketplaceService {
     _correlationId: string,
   ) {
     const current = authorize(actor);
+    if (current.roles.includes('admin'))
+      throw new IdentityError('forbidden', 'Access denied');
     await this.repo.transaction(async (tx) => {
       await this.pair(tx, current, tutorId);
       await this.tutor(tx, tutorId, enabled);
@@ -196,6 +198,8 @@ export class MarketplaceService {
   }
   async book(actor: Actor | null, input: Intent, correlationId: string) {
     const current = authorize(actor);
+    if (current.roles.includes('admin'))
+      throw new IdentityError('forbidden', 'Access denied');
     if (current.userId === input.tutorId)
       throw new IdentityError('forbidden', 'Access denied');
     if (
@@ -279,6 +283,8 @@ export class MarketplaceService {
     correlationId: string,
   ) {
     const current = authorize(actor);
+    if (current.roles.includes('admin'))
+      throw new IdentityError('forbidden', 'Access denied');
     return this.repo.transaction(async (tx) => {
       const booking = await tx.getBooking(id);
       if (!booking) throw new IdentityError('not_found', 'Booking not found');
@@ -321,7 +327,9 @@ export class MarketplaceService {
     });
   }
   async bookings(actor: Actor | null) {
-    return this.repo.listBookings(authorize(actor).userId);
+    const current = authorize(actor);
+    if (current.roles.includes('admin')) return [];
+    return this.repo.listBookings(current.userId);
   }
   async attachment(actor: Actor | null, id: string) {
     const current = authorize(actor);

@@ -42,6 +42,7 @@ export type Booking = {
   startsAt: string;
   endsAt: string;
   honorAcceptedAt: string;
+  hasAttachment?: boolean;
   status:
     | 'requested'
     | 'confirmed'

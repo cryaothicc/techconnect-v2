@@ -242,11 +242,13 @@ export function SessionAssetsPanel({
 export function CompletedSessionForms({
   logs,
   reviews,
+  readOnly = false,
   onSaveLog,
   onSubmitReview,
 }: {
   logs: ClassroomLog[];
   reviews: ClassroomReview[];
+  readOnly?: boolean;
   onSaveLog: (event: FormEvent<HTMLFormElement>) => void;
   onSubmitReview: (event: FormEvent<HTMLFormElement>) => void;
 }) {
@@ -256,48 +258,55 @@ export function CompletedSessionForms({
         <h3 className="text-xs font-semibold text-[var(--tc-ink)]">
           Session log
         </h3>
-        <form onSubmit={onSaveLog} className="grid gap-2.5">
-          <label className="grid gap-1 text-[11px] font-semibold text-[var(--tc-muted)]">
-            Topics covered
-            <textarea
-              name="topicsCovered"
-              required
-              maxLength={2000}
-              rows={2}
-              className="rounded-xl bg-[var(--tc-subtle)] px-3 py-2 text-xs text-[var(--tc-ink)]"
-            />
-          </label>
-          <label className="grid gap-1 text-[11px] font-semibold text-[var(--tc-muted)]">
-            Accomplishments
-            <textarea
-              name="accomplishments"
-              maxLength={2000}
-              rows={2}
-              className="rounded-xl bg-[var(--tc-subtle)] px-3 py-2 text-xs text-[var(--tc-ink)]"
-            />
-          </label>
-          <label className="grid gap-1 text-[11px] font-semibold text-[var(--tc-muted)]">
-            Homework
-            <textarea
-              name="homework"
-              maxLength={2000}
-              rows={2}
-              className="rounded-xl bg-[var(--tc-subtle)] px-3 py-2 text-xs text-[var(--tc-ink)]"
-            />
-          </label>
-          <label className="grid gap-1 text-[11px] font-semibold text-[var(--tc-muted)]">
-            Next steps
-            <textarea
-              name="nextSteps"
-              maxLength={2000}
-              rows={2}
-              className="rounded-xl bg-[var(--tc-subtle)] px-3 py-2 text-xs text-[var(--tc-ink)]"
-            />
-          </label>
-          <Button type="submit" size="sm">
-            Save session log
-          </Button>
-        </form>
+        {!readOnly && (
+          <form onSubmit={onSaveLog} className="grid gap-2.5">
+            <label className="grid gap-1 text-[11px] font-semibold text-[var(--tc-muted)]">
+              Topics covered
+              <textarea
+                name="topicsCovered"
+                required
+                maxLength={2000}
+                rows={2}
+                className="rounded-xl bg-[var(--tc-subtle)] px-3 py-2 text-xs text-[var(--tc-ink)]"
+              />
+            </label>
+            <label className="grid gap-1 text-[11px] font-semibold text-[var(--tc-muted)]">
+              Accomplishments
+              <textarea
+                name="accomplishments"
+                maxLength={2000}
+                rows={2}
+                className="rounded-xl bg-[var(--tc-subtle)] px-3 py-2 text-xs text-[var(--tc-ink)]"
+              />
+            </label>
+            <label className="grid gap-1 text-[11px] font-semibold text-[var(--tc-muted)]">
+              Homework
+              <textarea
+                name="homework"
+                maxLength={2000}
+                rows={2}
+                className="rounded-xl bg-[var(--tc-subtle)] px-3 py-2 text-xs text-[var(--tc-ink)]"
+              />
+            </label>
+            <label className="grid gap-1 text-[11px] font-semibold text-[var(--tc-muted)]">
+              Next steps
+              <textarea
+                name="nextSteps"
+                maxLength={2000}
+                rows={2}
+                className="rounded-xl bg-[var(--tc-subtle)] px-3 py-2 text-xs text-[var(--tc-ink)]"
+              />
+            </label>
+            <Button type="submit" size="sm">
+              Save session log
+            </Button>
+          </form>
+        )}
+        {readOnly && logs.length === 0 && (
+          <p className="text-xs text-[var(--tc-muted)]">
+            No session logs recorded.
+          </p>
+        )}
         {logs.map((l) => (
           <article
             key={l.authorId}
@@ -321,7 +330,7 @@ export function CompletedSessionForms({
         <h3 className="text-xs font-semibold text-[var(--tc-ink)]">
           Session review
         </h3>
-        {reviews.length === 0 ? (
+        {!readOnly && reviews.length === 0 ? (
           <form onSubmit={onSubmitReview} className="grid gap-2.5">
             <label className="grid gap-1 text-[11px] font-semibold text-[var(--tc-muted)]">
               Rating (1–5)
@@ -377,7 +386,7 @@ export function CompletedSessionForms({
               Submit review
             </Button>
           </form>
-        ) : (
+        ) : reviews.length > 0 ? (
           reviews.map((r) => (
             <article
               key={r.id}
@@ -394,6 +403,10 @@ export function CompletedSessionForms({
               )}
             </article>
           ))
+        ) : (
+          <p className="text-xs text-[var(--tc-muted)]">
+            No session reviews submitted.
+          </p>
         )}
       </div>
     </div>

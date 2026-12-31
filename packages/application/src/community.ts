@@ -58,6 +58,12 @@ export class CommunityService {
     return this.repo.listResources(current.userId, search);
   }
 
+  async listOwnPendingResources(actor: Actor | null) {
+    const current = authorize(actor);
+    if (current.roles.includes('admin')) return [];
+    return this.repo.listOwnPendingResources(current.userId);
+  }
+
   async listPendingResources(actor: Actor | null) {
     authorize(actor, { roles: ['admin'] });
     return this.repo.listPendingResources();
@@ -75,6 +81,8 @@ export class CommunityService {
     correlationId: string,
   ) {
     const current = authorize(actor);
+    if (current.roles.includes('admin'))
+      throw new IdentityError('forbidden', 'Access denied');
     if (!(await this.repo.subjectExists(input.subjectId)))
       throw new IdentityError('invalid', 'Unknown subject');
     const storageKey = await this.storage.store(input.bytes);
@@ -163,6 +171,40 @@ export class CommunityService {
       resource.originalFilename,
     );
     return { url };
+  }
+
+  async deleteResource(
+    actor: Actor | null,
+    resourceId: string,
+    correlationId: string,
+  ) {
+    const current = authorize(actor);
+    const isAdmin = current.roles.includes('admin');
+    let storageKey: string | null = null;
+    await this.repo.transaction(async (tx) => {
+      const existing = await tx.getResource(resourceId);
+      if (!existing) throw new IdentityError('not_found', 'Resource not found');
+      if (
+        !isAdmin &&
+        !(
+          existing.uploaderId === current.userId &&
+          existing.moderationStatus === 'pending'
+        )
+      ) {
+        throw new IdentityError('forbidden', 'Access denied');
+      }
+      if (!(await tx.deleteResource(resourceId)))
+        throw new IdentityError('not_found', 'Resource not found');
+      storageKey = existing.storageObjectKey;
+      await tx.audit(
+        current.userId,
+        'resource.deleted',
+        'resource',
+        resourceId,
+        correlationId,
+      );
+    });
+    if (storageKey) await this.storage.remove(storageKey).catch(() => {});
   }
 
   async downloadResource(actor: Actor | null, resourceId: string) {
@@ -285,6 +327,8 @@ export class CommunityService {
     correlationId: string,
   ) {
     const current = authorize(actor);
+    if (current.roles.includes('admin'))
+      throw new IdentityError('forbidden', 'Access denied');
     if (!(await this.repo.subjectExists(input.subjectId)))
       throw new IdentityError('invalid', 'Unknown subject');
     const post = StudyPost.create(
@@ -325,6 +369,8 @@ export class CommunityService {
     correlationId: string,
   ) {
     const current = authorize(actor);
+    if (current.roles.includes('admin'))
+      throw new IdentityError('forbidden', 'Access denied');
     const body = input.body.trim();
     if (body.length < 2 || body.length > 4000)
       throw new IdentityError('invalid', 'Invalid reply');
@@ -429,6 +475,8 @@ export class CommunityService {
     correlationId: string,
   ) {
     const current = authorize(actor);
+    if (current.roles.includes('admin'))
+      throw new IdentityError('forbidden', 'Access denied');
     await this.repo.transaction(async (tx) => {
       const post = await tx.getPost(postId, current.userId);
       if (!post || post.moderationStatus !== 'approved')
@@ -452,6 +500,8 @@ export class CommunityService {
     correlationId: string,
   ) {
     const current = authorize(actor);
+    if (current.roles.includes('admin'))
+      throw new IdentityError('forbidden', 'Access denied');
     await this.repo.transaction(async (tx) => {
       const reply = await tx.getReply(replyId, current.userId);
       if (!reply || reply.moderationStatus !== 'approved')
@@ -465,6 +515,54 @@ export class CommunityService {
       await tx.audit(
         current.userId,
         helpful ? 'commons.reply_upvoted' : 'commons.reply_unvoted',
+        'study_reply',
+        replyId,
+        correlationId,
+      );
+    });
+  }
+
+  async deletePost(
+    actor: Actor | null,
+    postId: string,
+    correlationId: string,
+  ) {
+    const current = authorize(actor);
+    const isAdmin = current.roles.includes('admin');
+    await this.repo.transaction(async (tx) => {
+      const post = await tx.getPost(postId, current.userId);
+      if (!post) throw new IdentityError('not_found', 'Post not found');
+      if (!isAdmin && post.authorId !== current.userId)
+        throw new IdentityError('forbidden', 'Access denied');
+      if (!(await tx.deletePost(postId)))
+        throw new IdentityError('not_found', 'Post not found');
+      await tx.audit(
+        current.userId,
+        'commons.post_deleted',
+        'study_post',
+        postId,
+        correlationId,
+      );
+    });
+  }
+
+  async deleteReply(
+    actor: Actor | null,
+    replyId: string,
+    correlationId: string,
+  ) {
+    const current = authorize(actor);
+    const isAdmin = current.roles.includes('admin');
+    await this.repo.transaction(async (tx) => {
+      const reply = await tx.getReply(replyId, current.userId);
+      if (!reply) throw new IdentityError('not_found', 'Reply not found');
+      if (!isAdmin && reply.authorId !== current.userId)
+        throw new IdentityError('forbidden', 'Access denied');
+      if (!(await tx.deleteReply(replyId)))
+        throw new IdentityError('not_found', 'Reply not found');
+      await tx.audit(
+        current.userId,
+        'commons.reply_deleted',
         'study_reply',
         replyId,
         correlationId,

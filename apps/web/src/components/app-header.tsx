@@ -514,11 +514,11 @@ export function AppHeader({
 
                     <div className="mt-3 flex items-center justify-between border-t border-[var(--tc-border)]/70 pt-2.5 text-xs">
                       <Link
-                        to="/bookings"
+                        to={isAdmin ? '/safety' : '/bookings'}
                         onClick={() => setBellOpen(false)}
                         className="font-semibold text-[var(--accent-ink)] hover:underline"
                       >
-                        View all in Bookings →
+                        {isAdmin ? 'Open Admin Moderation →' : 'View all in Bookings →'}
                       </Link>
                       <Link
                         to="/commons"
@@ -647,7 +647,7 @@ export function AppHeader({
                       </span>
                     </Link>
 
-                    {isTutor && (
+                    {!isAdmin && isTutor && (
                       <Link
                         to="/availability"
                         role="menuitem"

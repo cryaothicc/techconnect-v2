@@ -157,12 +157,13 @@ function BookingsPage() {
         }),
       );
       if (result.url) window.open(result.url, '_blank', 'noopener,noreferrer');
-      else toast.info('No screenshot attached.');
+      else toast.info('No attachment found.');
     } catch {
-      toast.warning('Screenshot unavailable.');
+      toast.warning('Attachment unavailable.');
     }
   }
 
+  const isAdmin = Boolean(me?.roles.includes('admin'));
   const subjectById = new Map(subjects.map((s) => [s.id, s.name]));
   const tippedSessionIds = new Set(
     sentTips.map((t) => t.sessionId).filter((id): id is string => Boolean(id)),
@@ -189,20 +190,23 @@ function BookingsPage() {
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-[var(--tc-ink)] sm:text-3xl">
-            My bookings
+            {isAdmin ? 'Sessions & Oversight' : 'My bookings'}
           </h1>
           <p className="mt-1 text-sm text-[var(--tc-muted)]">
-            Join live classrooms for active sessions or review read-only
-            summaries once a session ends.
+            {isAdmin
+              ? 'Admins review platform sessions through Admin Session History.'
+              : 'Join live classrooms for active sessions or review read-only summaries once a session ends.'}
           </p>
         </div>
-        <Link
-          to="/tutors"
-          className="inline-flex h-10 items-center gap-1.5 rounded-full bg-[var(--tc-surface)] px-4 text-sm font-medium text-[var(--tc-ink)] shadow-[var(--tc-shadow)] transition-colors hover:bg-[var(--accent-soft)] hover:text-[var(--accent-ink)]"
-        >
-          <span>Find a Tutor</span>
-          <ArrowUpRightIcon className="h-4 w-4" weight="regular" />
-        </Link>
+        {!isAdmin && (
+          <Link
+            to="/tutors"
+            className="inline-flex h-10 items-center gap-1.5 rounded-full bg-[var(--tc-surface)] px-4 text-sm font-medium text-[var(--tc-ink)] shadow-[var(--tc-shadow)] transition-colors hover:bg-[var(--accent-soft)] hover:text-[var(--accent-ink)]"
+          >
+            <span>Find a Tutor</span>
+            <ArrowUpRightIcon className="h-4 w-4" weight="regular" />
+          </Link>
+        )}
       </div>
 
       {!userId && (
@@ -219,7 +223,25 @@ function BookingsPage() {
         </div>
       )}
 
-      {userId && (
+      {userId && isAdmin && (
+        <EmptyState
+          icon={ClipboardTextIcon}
+          title="Admin Session Oversight"
+          description="Admins do not hold personal bookings. Review scheduled and completed tutoring sessions, participants, and report flags in Admin Session History."
+          action={
+            <Link
+              to="/safety"
+              search={{ tab: 'admin' }}
+              className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[var(--accent)] px-4 text-xs font-semibold text-white transition-colors hover:bg-[var(--accent-hover)]"
+            >
+              <span>Open Admin Session History</span>
+              <ArrowUpRightIcon className="h-3.5 w-3.5" weight="regular" />
+            </Link>
+          }
+        />
+      )}
+
+      {userId && !isAdmin && (
         <>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div
@@ -273,8 +295,10 @@ function BookingsPage() {
                   !ended;
                 const canOpenSummary = b.status === 'completed' || ended;
                 const canPromptTip =
+                  !isAdmin &&
                   b.status === 'completed' &&
                   b.learnerId === userId &&
+                  b.tutorId !== userId &&
                   !tippedSessionIds.has(b.id);
 
                 return (
@@ -405,15 +429,17 @@ function BookingsPage() {
                         </Link>
                       )}
 
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        onClick={() => void screenshot(b.id)}
-                      >
-                        <ImageIcon className="h-3.5 w-3.5" weight="regular" />
-                        <span>View screenshot</span>
-                      </Button>
+                      {b.hasAttachment && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() => void screenshot(b.id)}
+                        >
+                          <ImageIcon className="h-3.5 w-3.5" weight="regular" />
+                          <span>View attachment</span>
+                        </Button>
+                      )}
                     </div>
                   </article>
                 );

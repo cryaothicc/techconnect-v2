@@ -10,6 +10,7 @@ import {
   ShieldCheckIcon,
   SidebarSimpleIcon,
   ThumbsUpIcon,
+  TrashIcon,
   WarningCircleIcon,
 } from '@phosphor-icons/react';
 import { createFileRoute, Link } from '@tanstack/react-router';
@@ -106,9 +107,7 @@ function CommonsPage() {
   const [query, setQuery] = useState('');
   const [posts, setPosts] = useState<StudyPostItem[]>([]);
   const [announcements, setAnnouncements] = useState<AnnouncementItem[]>([]);
-  const [announcementOpen, setAnnouncementOpen] = useState(
-    compose === 'announcement',
-  );
+  const [announcementOpen, setAnnouncementOpen] = useState(false);
   const [postModalOpen, setPostModalOpen] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -127,10 +126,10 @@ function CommonsPage() {
   const [revision, setRevision] = useState(0);
 
   useEffect(() => {
-    if (compose === 'announcement') {
+    if (compose === 'announcement' && me?.roles.includes('admin')) {
       setAnnouncementOpen(true);
     }
-  }, [compose]);
+  }, [compose, me]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -470,10 +469,12 @@ function CommonsPage() {
                 <span>Publish announcement</span>
               </Button>
             )}
-            <Button type="button" onClick={() => setPostModalOpen(true)}>
-              <PlusIcon className="h-4 w-4" weight="bold" />
-              <span>New post</span>
-            </Button>
+            {!isAdmin && (
+              <Button type="button" onClick={() => setPostModalOpen(true)}>
+                <PlusIcon className="h-4 w-4" weight="bold" />
+                <span>New post</span>
+              </Button>
+            )}
           </div>
         )}
       </div>
@@ -563,39 +564,79 @@ function CommonsPage() {
               </p>
             )}
 
-            {thread.post.moderationStatus === 'approved' && (
+            {(thread.post.moderationStatus === 'approved' ||
+              isAdmin ||
+              thread.post.authorId === userId) && (
               <div className="flex flex-wrap items-center gap-2 border-t border-[var(--tc-border)]/70 pt-3.5">
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={() =>
-                    void run(
-                      async () => {
+                {!isAdmin && thread.post.moderationStatus === 'approved' && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() =>
+                      void run(
+                        async () => {
+                          await read(
+                            await api.api.community.commons.posts[
+                              ':id'
+                            ].vote.$put({
+                              param: { id: thread.post.id },
+                              json: { helpful: !thread.post.viewerVoted },
+                            }),
+                          );
+                        },
+                        thread.post.viewerVoted
+                          ? 'Helpful vote removed.'
+                          : 'Marked helpful.',
+                      )
+                    }
+                  >
+                    <ThumbsUpIcon
+                      className="h-3.5 w-3.5"
+                      weight={thread.post.viewerVoted ? 'fill' : 'regular'}
+                    />
+                    <span>
+                      {thread.post.viewerVoted ? 'Unmark helpful' : 'Helpful'} (
+                      {thread.post.helpfulCount})
+                    </span>
+                  </Button>
+                )}
+                {thread.post.moderationStatus === 'approved' &&
+                  thread.post.authorId !== userId &&
+                  !isAdmin && (
+                    <Link
+                      to="/safety"
+                      search={{
+                        targetType: 'study_post',
+                        targetId: thread.post.id,
+                      }}
+                      className="inline-flex h-9 items-center rounded-full border border-[var(--tc-border)] bg-[var(--tc-surface)] px-3.5 text-xs font-medium text-[var(--tc-muted)] transition-colors duration-[var(--dur-fast)] [transition-timing-function:var(--ease-ui)] hover:border-[var(--accent)]/40 hover:text-[var(--tc-ink)]"
+                    >
+                      Report
+                    </Link>
+                  )}
+                {(isAdmin || thread.post.authorId === userId) && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() =>
+                      void run(async () => {
                         await read(
-                          await api.api.community.commons.posts[
-                            ':id'
-                          ].vote.$put({
+                          await api.api.community.commons.posts[':id'].$delete({
                             param: { id: thread.post.id },
-                            json: { helpful: !thread.post.viewerVoted },
                           }),
                         );
-                      },
-                      thread.post.viewerVoted
-                        ? 'Helpful vote removed.'
-                        : 'Marked helpful.',
-                    )
-                  }
-                >
-                  <ThumbsUpIcon
-                    className="h-3.5 w-3.5"
-                    weight={thread.post.viewerVoted ? 'fill' : 'regular'}
-                  />
-                  <span>
-                    {thread.post.viewerVoted ? 'Unmark helpful' : 'Helpful'} (
-                    {thread.post.helpfulCount})
-                  </span>
-                </Button>
+                        setSelectedId(null);
+                        setReplyingToId(null);
+                        setReplyDraft('');
+                      }, 'Study post deleted.')
+                    }
+                  >
+                    <TrashIcon className="h-3.5 w-3.5" weight="regular" />
+                    <span>Delete</span>
+                  </Button>
+                )}
               </div>
             )}
           </article>
@@ -629,7 +670,7 @@ function CommonsPage() {
             </div>
           )}
 
-          {thread.post.moderationStatus === 'approved' && (
+          {!isAdmin && thread.post.moderationStatus === 'approved' && (
             <section className="rounded-2xl border border-[var(--tc-border)]/80 bg-[var(--tc-surface)] p-4 shadow-[var(--tc-shadow)]">
               <form onSubmit={addReply} className="grid gap-2.5">
                 <label className="grid gap-1.5 text-xs font-semibold text-[var(--tc-muted)]">
@@ -665,6 +706,7 @@ function CommonsPage() {
                 const r = node.reply;
                 const isAccepted = thread.post.acceptedReplyId === r.id;
                 const canAccept =
+                  !isAdmin &&
                   thread.post.authorId === userId &&
                   r.authorId !== userId &&
                   r.moderationStatus === 'approved' &&
@@ -765,7 +807,7 @@ function CommonsPage() {
                           )}
                         {(!isCollapsed || depth > 0) && (
                           <div className="flex flex-wrap gap-2 pt-0.5">
-                            {r.moderationStatus === 'approved' && (
+                            {!isAdmin && r.moderationStatus === 'approved' && (
                               <Button
                                 type="button"
                                 size="sm"
@@ -793,7 +835,8 @@ function CommonsPage() {
                                 </span>
                               </Button>
                             )}
-                            {thread.post.moderationStatus === 'approved' &&
+                            {!isAdmin &&
+                              thread.post.moderationStatus === 'approved' &&
                               r.moderationStatus === 'approved' && (
                                 <Button
                                   type="button"
@@ -826,6 +869,44 @@ function CommonsPage() {
                                   weight="regular"
                                 />
                                 <span>Accept answer</span>
+                              </Button>
+                            )}
+                            {!isAdmin &&
+                              r.moderationStatus === 'approved' &&
+                              r.authorId !== userId && (
+                                <Link
+                                  to="/safety"
+                                  search={{
+                                    targetType: 'study_reply',
+                                    targetId: r.id,
+                                  }}
+                                  className="inline-flex h-8 items-center rounded-full border border-[var(--tc-border)] bg-[var(--tc-surface)] px-3 text-xs font-medium text-[var(--tc-muted)] transition-colors hover:border-[var(--accent)]/40 hover:text-[var(--tc-ink)]"
+                                >
+                                  Report
+                                </Link>
+                              )}
+                            {(isAdmin || r.authorId === userId) && (
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="ghost"
+                                onClick={() =>
+                                  void run(async () => {
+                                    await read(
+                                      await api.api.community.commons.replies[
+                                        ':id'
+                                      ].$delete({
+                                        param: { id: r.id },
+                                      }),
+                                    );
+                                  }, 'Reply deleted.')
+                                }
+                              >
+                                <TrashIcon
+                                  className="h-3.5 w-3.5"
+                                  weight="regular"
+                                />
+                                <span>Delete</span>
                               </Button>
                             )}
                           </div>
@@ -1128,7 +1209,7 @@ function CommonsPage() {
                           />
                           <span>Open thread</span>
                         </Button>
-                        {p.moderationStatus === 'approved' && (
+                        {!isAdmin && p.moderationStatus === 'approved' && (
                           <Button
                             type="button"
                             size="sm"
@@ -1161,6 +1242,44 @@ function CommonsPage() {
                             </span>
                           </Button>
                         )}
+                        {!isAdmin &&
+                          p.moderationStatus === 'approved' &&
+                          p.authorId !== userId && (
+                            <Link
+                              to="/safety"
+                              search={{
+                                targetType: 'study_post',
+                                targetId: p.id,
+                              }}
+                              className="inline-flex h-8 items-center rounded-full border border-[var(--tc-border)] bg-[var(--tc-surface)] px-3 text-xs font-medium text-[var(--tc-muted)] transition-colors hover:border-[var(--accent)]/40 hover:text-[var(--tc-ink)]"
+                            >
+                              Report
+                            </Link>
+                          )}
+                        {(isAdmin || p.authorId === userId) && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+                            onClick={() =>
+                              void run(async () => {
+                                await read(
+                                  await api.api.community.commons.posts[
+                                    ':id'
+                                  ].$delete({
+                                    param: { id: p.id },
+                                  }),
+                                );
+                              }, 'Study post deleted.')
+                            }
+                          >
+                            <TrashIcon
+                              className="h-3.5 w-3.5"
+                              weight="regular"
+                            />
+                            <span>Delete</span>
+                          </Button>
+                        )}
                       </div>
                     </article>
                   );
@@ -1170,7 +1289,11 @@ function CommonsPage() {
                   <EmptyState
                     icon={ChatCircleDotsIcon}
                     title="No study posts match your filter"
-                    description="Start a new coursework question or study note for your CIT track."
+                    description={
+                      isAdmin
+                        ? 'Reset filters to inspect other CIT study posts.'
+                        : 'Start a new coursework question or study note for your CIT track.'
+                    }
                     action={
                       <>
                         {(subjectId || postType || query) && (
@@ -1188,14 +1311,16 @@ function CommonsPage() {
                             Reset filters
                           </Button>
                         )}
-                        <Button
-                          type="button"
-                          size="sm"
-                          onClick={() => setPostModalOpen(true)}
-                        >
-                          <PlusIcon className="h-3.5 w-3.5" weight="bold" />
-                          <span>Create first post</span>
-                        </Button>
+                        {!isAdmin && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            onClick={() => setPostModalOpen(true)}
+                          >
+                            <PlusIcon className="h-3.5 w-3.5" weight="bold" />
+                            <span>Create first post</span>
+                          </Button>
+                        )}
                       </>
                     }
                   />
@@ -1402,7 +1527,7 @@ function CommonsPage() {
       )}
 
       <Modal
-        open={Boolean(userId && postModalOpen)}
+        open={Boolean(userId && !isAdmin && postModalOpen)}
         onClose={() => setPostModalOpen(false)}
         title="Create study post"
         subtitle="Share a question, study note, or reviewer with peers."

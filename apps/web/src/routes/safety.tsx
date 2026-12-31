@@ -46,7 +46,37 @@ type TargetOption = {
 
 type SafetyTab = 'report' | 'notices' | 'admin';
 
-export const Route = createFileRoute('/safety')({ component: SafetyPage });
+export const Route = createFileRoute('/safety')({
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): {
+    tab?: SafetyTab;
+    targetType?: ReportTargetType;
+    targetId?: string;
+  } => ({
+    ...(search.tab === 'report' ||
+    search.tab === 'notices' ||
+    search.tab === 'admin'
+      ? { tab: search.tab }
+      : {}),
+    ...(typeof search.targetType === 'string' &&
+    [
+      'tutor_profile',
+      'tutoring_session',
+      'session_message',
+      'whiteboard',
+      'study_post',
+      'study_reply',
+      'resource',
+    ].includes(search.targetType)
+      ? { targetType: search.targetType as ReportTargetType }
+      : {}),
+    ...(typeof search.targetId === 'string' && search.targetId
+      ? { targetId: search.targetId }
+      : {}),
+  }),
+  component: SafetyPage,
+});
 
 function reportStatusDot(status: ContentReportItem['status']) {
   if (status === 'actioned') return 'bg-[#16A34A] dark:bg-[#4ADE80]';
@@ -56,6 +86,11 @@ function reportStatusDot(status: ContentReportItem['status']) {
 }
 
 function SafetyPage() {
+  const {
+    tab: initialTab,
+    targetType: initialTargetType,
+    targetId: initialTargetId,
+  } = Route.useSearch();
   const session = authClient.useSession();
   const userId = session.data?.user.id;
   const [me, setMe] = useState<IdentityMe | null>(null);
@@ -68,14 +103,27 @@ function SafetyPage() {
     AdminSessionHistoryItem[]
   >([]);
   const [targetOptions, setTargetOptions] = useState<TargetOption[]>([]);
-  const [tab, setTab] = useState<SafetyTab>('report');
-  const [showTargetFields, setShowTargetFields] = useState(false);
-  const [targetType, setTargetType] = useState<ReportTargetType>('study_post');
-  const [targetId, setTargetId] = useState('');
+  const [tab, setTab] = useState<SafetyTab>(initialTab ?? 'report');
+  const [showTargetFields, setShowTargetFields] = useState(
+    Boolean(initialTargetId),
+  );
+  const [targetType, setTargetType] = useState<ReportTargetType>(
+    initialTargetType ?? 'study_post',
+  );
+  const [targetId, setTargetId] = useState(initialTargetId ?? '');
   const [revision, setRevision] = useState(0);
   const toast = useToast();
   const toastRef = useRef(toast);
   toastRef.current = toast;
+
+  useEffect(() => {
+    if (initialTargetType) setTargetType(initialTargetType);
+    if (initialTargetId) {
+      setTargetId(initialTargetId);
+      setShowTargetFields(true);
+    }
+    if (initialTab) setTab(initialTab);
+  }, [initialTab, initialTargetType, initialTargetId]);
 
   const loadKey = userId ? `${userId}:${revision}` : null;
 
@@ -290,13 +338,18 @@ function SafetyPage() {
       ]
     : [];
 
-  const tabItems = [
-    { id: 'report' as const, label: 'Report' },
-    { id: 'notices' as const, label: 'My notices', count: strikes.length },
-    ...(isAdmin
-      ? [{ id: 'admin' as const, label: 'Admin', count: reports.length }]
-      : []),
-  ];
+  const activeTab: SafetyTab = isAdmin
+    ? 'admin'
+    : tab === 'admin'
+      ? 'report'
+      : tab;
+
+  const tabItems = isAdmin
+    ? [{ id: 'admin' as const, label: 'Admin', count: reports.length }]
+    : [
+        { id: 'report' as const, label: 'Report' },
+        { id: 'notices' as const, label: 'My notices', count: strikes.length },
+      ];
 
   return (
     <AppShell roles={me?.roles}>
@@ -305,7 +358,9 @@ function SafetyPage() {
           Safety &amp; Moderation
         </h1>
         <p className="mt-1 text-sm text-[var(--tc-muted)]">
-          Report unsafe behavior or review your moderation notices.
+          {isAdmin
+            ? 'Review platform safety analytics, session history, and moderation reports.'
+            : 'Report unsafe behavior or review your moderation notices.'}
         </p>
       </div>
 
@@ -328,12 +383,12 @@ function SafetyPage() {
           <SegmentedTabs
             label="Safety sections"
             items={tabItems}
-            value={tab}
+            value={activeTab}
             onChange={setTab}
           />
 
-          <div key={tab} className="tc-panel-enter">
-            {tab === 'report' && (
+          <div key={activeTab} className="tc-panel-enter">
+            {activeTab === 'report' && !isAdmin && (
               <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
                 <section className="space-y-4 rounded-3xl bg-[var(--tc-surface)] p-5 shadow-[var(--tc-shadow)] sm:p-6">
                   <div className="flex items-center gap-3">
@@ -514,7 +569,7 @@ function SafetyPage() {
               </div>
             )}
 
-            {tab === 'notices' && (
+            {activeTab === 'notices' && !isAdmin && (
               <section className="space-y-4 rounded-3xl bg-[var(--tc-surface)] p-5 shadow-[var(--tc-shadow)] sm:p-6">
                 <div className="flex items-center gap-3">
                   <TactileIcon
@@ -566,7 +621,7 @@ function SafetyPage() {
               </section>
             )}
 
-            {tab === 'admin' && isAdmin && (
+            {activeTab === 'admin' && isAdmin && (
               <div className="space-y-5">
                 {analytics && (
                   <section

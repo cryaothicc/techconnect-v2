@@ -43,6 +43,7 @@ const bookingColumns = {
   startsAt: s.tutoringSessions.scheduledStart,
   endsAt: s.tutoringSessions.scheduledEnd,
   honorAcceptedAt: s.tutoringSessions.honorCodeAcceptedAt,
+  hasAttachment: sql<boolean>`${s.tutoringSessions.problemAttachmentKey} is not null`,
   status: s.tutoringSessions.status,
 };
 function errorCode(error: unknown): string | undefined {

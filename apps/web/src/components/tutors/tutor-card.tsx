@@ -11,12 +11,14 @@ export type DirectoryTutor = TutorCardModel & {
 export function TutorCard({
   tutor,
   selected,
+  canBook = true,
   onInspect,
   onBook,
   onToggleFavorite,
 }: {
   tutor: DirectoryTutor;
   selected: boolean;
+  canBook?: boolean;
   onInspect: (tutor: DirectoryTutor) => void;
   onBook: (tutor: DirectoryTutor) => void;
   onToggleFavorite: (tutor: DirectoryTutor) => void;
@@ -125,30 +127,42 @@ export function TutorCard({
       </button>
 
       <div className="mt-auto flex items-center gap-2 pt-4">
-        <Button
-          className="flex-1"
-          variant={isInstant || !tutor.accepting ? 'default' : 'outline'}
-          disabled={!tutor.accepting}
-          onClick={() => onBook(tutor)}
-        >
-          Book tutor
-        </Button>
-        <button
-          type="button"
-          aria-label={tutor.favorite ? 'Remove favorite' : 'Save favorite'}
-          title={tutor.favorite ? 'Remove favorite' : 'Save favorite'}
-          onClick={() => onToggleFavorite(tutor)}
-          className={
-            tutor.favorite
-              ? 'grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[var(--accent-soft)] text-[var(--accent-ink)] transition-colors'
-              : 'grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[var(--tc-subtle)] text-[var(--tc-muted)] transition-colors hover:text-[var(--tc-ink)]'
-          }
-        >
-          <HeartIcon
-            weight={tutor.favorite ? 'fill' : 'regular'}
-            className="h-4 w-4"
-          />
-        </button>
+        {canBook ? (
+          <>
+            <Button
+              className="flex-1"
+              variant={isInstant || !tutor.accepting ? 'default' : 'outline'}
+              disabled={!tutor.accepting}
+              onClick={() => onBook(tutor)}
+            >
+              Book tutor
+            </Button>
+            <button
+              type="button"
+              aria-label={tutor.favorite ? 'Remove favorite' : 'Save favorite'}
+              title={tutor.favorite ? 'Remove favorite' : 'Save favorite'}
+              onClick={() => onToggleFavorite(tutor)}
+              className={
+                tutor.favorite
+                  ? 'grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[var(--accent-soft)] text-[var(--accent-ink)] transition-colors'
+                  : 'grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[var(--tc-subtle)] text-[var(--tc-muted)] transition-colors hover:text-[var(--tc-ink)]'
+              }
+            >
+              <HeartIcon
+                weight={tutor.favorite ? 'fill' : 'regular'}
+                className="h-4 w-4"
+              />
+            </button>
+          </>
+        ) : (
+          <Button
+            className="flex-1"
+            variant="outline"
+            onClick={() => onInspect(tutor)}
+          >
+            Inspect profile
+          </Button>
+        )}
       </div>
     </article>
   );

@@ -291,6 +291,7 @@ const previewFlaggedCommons = [
     moderationStatus: 'flagged',
   },
 ];
+const previewDeletedReplyIds = new Set<string>();
 
 const previewSessionLogs = new Map<
   string,
@@ -678,7 +679,12 @@ Bun.serve({
           endsAt: '2026-12-20T07:00:00.000Z',
           completedAt: '2026-12-20T07:00:00.000Z',
           serverNow: new Date().toISOString(),
-          role: activeAccount.userId === 'tutor' ? 'tutor' : 'learner',
+          role:
+            activeRole === 'tutor'
+              ? 'tutor'
+              : activeRole === 'admin'
+                ? 'observer'
+                : 'learner',
           canWriteMessages: false,
           canWriteWhiteboard: false,
           canJoinVideo: false,
@@ -724,6 +730,12 @@ Bun.serve({
           );
         }
         if (request.method === 'PUT') {
+          if (activeRole === 'admin') {
+            return Response.json(
+              { title: 'Access denied', status: 403 },
+              { status: 403 },
+            );
+          }
           const body = (await request.json()) as {
             topicsCovered: string;
             accomplishments: string | null;
@@ -746,6 +758,12 @@ Bun.serve({
           );
         }
         if (request.method === 'POST') {
+          if (activeRole === 'admin') {
+            return Response.json(
+              { title: 'Access denied', status: 403 },
+              { status: 403 },
+            );
+          }
           const body = (await request.json()) as {
             rating: number;
             comment: string | null;
@@ -910,9 +928,17 @@ Bun.serve({
       request.method === 'GET' &&
       url.pathname === '/api/marketplace/bookings'
     ) {
+      if (activeRole === 'admin') {
+        return Response.json([]);
+      }
+      const previewActor = {
+        userId: activeAccount.userId,
+        roles: activeAccount.roles,
+        emailVerified: true,
+      };
       const [real, subjects] = await Promise.all([
-        marketplace.bookings(actor),
-        marketplace.subjects(actor),
+        marketplace.bookings(previewActor),
+        marketplace.subjects(previewActor),
       ]);
       const bySlug = new Map(subjects.map((s) => [s.slug, s]));
       const mapped = real.map((b) =>
@@ -922,8 +948,9 @@ Bun.serve({
               topicTitle: 'Embedded Systems Lab Review',
               problemDescription:
                 'I2C pull-up resistor sizing and logic analyzer timing walkthrough',
+              hasAttachment: b.hasAttachment ?? false,
             }
-          : b,
+          : { ...b, hasAttachment: b.hasAttachment ?? false },
       );
       if (activeRole === 'tutor') {
         return Response.json([
@@ -942,6 +969,7 @@ Bun.serve({
             endsAt: '2027-01-12T07:00:00.000Z',
             honorAcceptedAt: '2026-12-29T08:00:00.000Z',
             status: 'requested',
+            hasAttachment: false,
           },
           {
             id: completedPreviewId,
@@ -957,6 +985,7 @@ Bun.serve({
             endsAt: '2026-12-20T07:00:00.000Z',
             honorAcceptedAt: '2026-12-19T08:00:00.000Z',
             status: 'completed',
+            hasAttachment: false,
           },
           {
             id: 'preview-tutor-done-2',
@@ -972,6 +1001,7 @@ Bun.serve({
             endsAt: '2026-12-18T04:00:00.000Z',
             honorAcceptedAt: '2026-12-17T08:00:00.000Z',
             status: 'completed',
+            hasAttachment: false,
           },
         ]);
       }
@@ -993,6 +1023,7 @@ Bun.serve({
           endsAt: '2027-01-12T07:00:00.000Z',
           honorAcceptedAt: '2026-12-29T08:00:00.000Z',
           status: 'requested',
+          hasAttachment: false,
         },
         {
           id: completedPreviewId,
@@ -1008,6 +1039,7 @@ Bun.serve({
           endsAt: '2026-12-20T07:00:00.000Z',
           honorAcceptedAt: '2026-12-19T08:00:00.000Z',
           status: 'completed',
+          hasAttachment: false,
         },
         {
           id: 'preview-booking-4',
@@ -1022,8 +1054,69 @@ Bun.serve({
           endsAt: '2026-12-22T03:00:00.000Z',
           honorAcceptedAt: '2026-12-21T08:00:00.000Z',
           status: 'cancelled',
+          hasAttachment: false,
         },
       ]);
+    }
+    if (
+      previewFixtures &&
+      request.method === 'GET' &&
+      url.pathname === '/api/community/resources/mine'
+    ) {
+      if (activeRole === 'admin') {
+        return Response.json([]);
+      }
+      const realPending = await community.listOwnPendingResources({
+        userId: activeAccount.userId,
+        roles: activeAccount.roles,
+        emailVerified: true,
+      });
+      const seededMine = previewPendingResources
+        .filter(
+          (r) =>
+            r.uploaderId === activeAccount.userId &&
+            r.moderationStatus === 'pending',
+        )
+        .map((r) => ({ ...r, downloadCount: 0 }));
+      return Response.json([...realPending, ...seededMine]);
+    }
+    if (
+      previewFixtures &&
+      request.method === 'DELETE' &&
+      url.pathname.startsWith('/api/community/resources/')
+    ) {
+      const resourceId = url.pathname.split('/').pop() ?? '';
+      const approvedIdx = previewResourceSeed.findIndex(
+        (r) => r.id === resourceId,
+      );
+      if (approvedIdx >= 0) {
+        if (activeRole !== 'admin') {
+          return Response.json(
+            { title: 'Access denied', status: 403 },
+            { status: 403 },
+          );
+        }
+        previewResourceSeed.splice(approvedIdx, 1);
+        return Response.json({ ok: true });
+      }
+      const pendingIdx = previewPendingResources.findIndex(
+        (r) => r.id === resourceId,
+      );
+      if (pendingIdx >= 0) {
+        const pendingItem = previewPendingResources[pendingIdx];
+        if (
+          activeRole !== 'admin' &&
+          (pendingItem.uploaderId !== activeAccount.userId ||
+            pendingItem.moderationStatus !== 'pending')
+        ) {
+          return Response.json(
+            { title: 'Access denied', status: 403 },
+            { status: 403 },
+          );
+        }
+        previewPendingResources.splice(pendingIdx, 1);
+        return Response.json({ ok: true });
+      }
     }
     if (
       previewFixtures &&
@@ -1093,6 +1186,39 @@ Bun.serve({
     }
     if (
       previewFixtures &&
+      request.method === 'DELETE' &&
+      url.pathname.startsWith('/api/community/commons/posts/preview-post-')
+    ) {
+      const postId = url.pathname.split('/').pop() ?? '';
+      const idx = previewCommonsSeed.findIndex((p) => p.id === postId);
+      if (idx >= 0) {
+        const post = previewCommonsSeed[idx];
+        if (activeRole !== 'admin' && post.authorId !== activeAccount.userId) {
+          return Response.json(
+            { title: 'Access denied', status: 403 },
+            { status: 403 },
+          );
+        }
+        previewCommonsSeed.splice(idx, 1);
+        return Response.json({ ok: true });
+      }
+    }
+    if (
+      previewFixtures &&
+      request.method === 'DELETE' &&
+      url.pathname === '/api/community/commons/replies/preview-reply-1'
+    ) {
+      if (activeRole !== 'admin' && activeAccount.userId !== 'tutor') {
+        return Response.json(
+          { title: 'Access denied', status: 403 },
+          { status: 403 },
+        );
+      }
+      previewDeletedReplyIds.add('preview-reply-1');
+      return Response.json({ ok: true });
+    }
+    if (
+      previewFixtures &&
       request.method === 'GET' &&
       url.pathname.startsWith('/api/community/commons/posts/preview-post-')
     ) {
@@ -1122,7 +1248,7 @@ Bun.serve({
               createdAt: '2026-12-29T08:15:00.000Z',
               offPlatformWarnings: [],
             },
-          ],
+          ].filter((r) => !previewDeletedReplyIds.has(r.id)),
         });
       }
     }

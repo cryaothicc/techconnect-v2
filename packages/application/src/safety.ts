@@ -255,6 +255,9 @@ export class SafetyService {
     correlationId: string,
   ) {
     const current = authorize(actor);
+    if (current.roles.includes('admin') || input.tutorId === current.userId) {
+      throw new IdentityError('forbidden', 'Access denied');
+    }
     if (!(await this.repo.isVerifiedTutor(input.tutorId)))
       throw new IdentityError('not_found', 'Tutor not found');
     await this.ensureUnblocked(this.repo, current.userId, input.tutorId);

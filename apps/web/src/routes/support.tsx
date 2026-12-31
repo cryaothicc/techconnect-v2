@@ -263,6 +263,9 @@ function SupportPage() {
 
   const isTutor = Boolean(me?.roles.includes('tutor'));
 
+  const isAdmin = Boolean(me?.roles.includes('admin'));
+  const activeTab: SupportTab = isAdmin && tab === 'tip' ? 'app' : tab;
+
   return (
     <AppShell roles={me?.roles}>
       <div className="flex flex-wrap items-end justify-between gap-4">
@@ -305,16 +308,16 @@ function SupportPage() {
           <SegmentedTabs
             label="Support sections"
             items={[
-              { id: 'tip', label: 'Tip a tutor' },
+              ...(!isAdmin ? [{ id: 'tip' as const, label: 'Tip a tutor' }] : []),
               { id: 'verify', label: 'Verify certificate' },
               { id: 'app', label: 'Support app' },
             ]}
-            value={tab}
+            value={activeTab}
             onChange={setTab}
           />
 
-          <div key={tab} className="tc-panel-enter">
-            {tab === 'tip' && (
+          <div key={activeTab} className="tc-panel-enter">
+            {activeTab === 'tip' && !isAdmin && (
               <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start">
                 <section
                   className="space-y-5 rounded-3xl bg-[var(--tc-surface)] p-5 shadow-[var(--tc-shadow)] sm:p-6"

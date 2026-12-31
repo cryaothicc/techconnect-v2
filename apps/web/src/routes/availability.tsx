@@ -8,7 +8,7 @@ import {
   SlidersHorizontalIcon,
   TrashIcon,
 } from '@phosphor-icons/react';
-import { createFileRoute, Link } from '@tanstack/react-router';
+import { createFileRoute, Link, useNavigate } from '@tanstack/react-router';
 import type {
   Availability,
   CertificateItem,
@@ -70,6 +70,7 @@ function AvailabilityPage() {
   const toastRef = useRef(toast);
   toastRef.current = toast;
 
+  const navigate = useNavigate();
   const session = authClient.useSession();
   const userId = session.data?.user.id;
   const [me, setMe] = useState<IdentityMe | null>(null);
@@ -95,6 +96,12 @@ function AvailabilityPage() {
   }, [initialTab]);
 
   useEffect(() => {
+    if (me && (!me.roles.includes('tutor') || me.roles.includes('admin'))) {
+      void navigate({ to: '/', replace: true });
+    }
+  }, [me, navigate]);
+
+  useEffect(() => {
     if (!userId || !loadKey) return;
     let active = true;
     Promise.all([
@@ -103,7 +110,7 @@ function AvailabilityPage() {
       api.api.marketplace.subjects.$get().then((r) => read<Subject[]>(r)),
     ])
       .then(async ([person, rules, list]) => {
-        if (!person.roles.includes('tutor')) {
+        if (!person.roles.includes('tutor') || person.roles.includes('admin')) {
           if (active) setMe(person);
           return;
         }
@@ -307,23 +314,9 @@ function AvailabilityPage() {
         </div>
       )}
 
-      {me && !me.roles.includes('tutor') && (
-        <EmptyState
-          icon={SlidersHorizontalIcon}
-          title="Verified tutor access is required"
-          description="Complete student verification on your account page before configuring tutor hours, tip methods, or certificates."
-          action={
-            <Link
-              to="/identity"
-              className="inline-flex h-9 items-center rounded-full bg-[var(--accent)] px-4 text-xs font-semibold text-white transition-colors hover:bg-[var(--accent-hover)]"
-            >
-              Open Account &amp; Verification
-            </Link>
-          }
-        />
-      )}
-
-      {me?.roles.includes('tutor') && (
+      {me && (!me.roles.includes('tutor') || me.roles.includes('admin'))
+        ? null
+        : me?.roles.includes('tutor') && (
         <div className="space-y-5">
           <SegmentedTabs
             label="Tutor settings sections"

@@ -74,9 +74,19 @@ export class ClassroomService {
       current.userId === s.learnerId || current.userId === s.tutorId
         ? null
         : await tx.getObserver(id, current.userId);
-    const role = classroomAccess(s, current.userId, consent, this.clock.now());
+    const role =
+      current.userId !== s.learnerId &&
+      current.userId !== s.tutorId &&
+      !consent &&
+      current.roles.includes('admin')
+        ? 'observer'
+        : classroomAccess(s, current.userId, consent, this.clock.now());
     if (role === 'tutor') authorize(current, { roles: ['tutor'] });
     return { current, s, role };
+  }
+  private ensureNotAdmin(current: Actor) {
+    if (current.roles.includes('admin'))
+      throw new IdentityError('forbidden', 'Access denied');
   }
   private participant(
     role: ClassroomRole,
@@ -101,6 +111,7 @@ export class ClassroomService {
   async join(actor: Actor | null, id: string) {
     return this.repo.transaction(async (tx) => {
       const { current, s, role } = await this.access(tx, actor, id);
+      this.ensureNotAdmin(current);
       if (!videoJoinable(s, this.clock.now()))
         throw new IdentityError('conflict', 'Session is not live');
       return this.video.issue({
@@ -117,6 +128,7 @@ export class ClassroomService {
     correlationId: string,
   ) {
     const current = authorize(actor);
+    this.ensureNotAdmin(current);
     return this.repo.transaction(async (tx) => {
       await tx.lockSession(id);
       const s = await this.session(tx, id);
@@ -163,6 +175,8 @@ export class ClassroomService {
     const result = await this.repo.transaction(async (tx) => {
       const { current, s, role } = await this.access(tx, actor, id);
       this.participant(role);
+      if (current.roles.includes('admin'))
+        throw new IdentityError('forbidden', 'Access denied');
       if (decision === 'approve') {
         if (
           !s.allowObservers ||
@@ -220,6 +234,8 @@ export class ClassroomService {
     const revoked = await this.repo.transaction(async (tx) => {
       const { current, s, role } = await this.access(tx, actor, id);
       this.participant(role);
+      if (current.roles.includes('admin'))
+        throw new IdentityError('forbidden', 'Access denied');
       if (!['confirmed', 'in_progress'].includes(s.status))
         throw new IdentityError('conflict', 'Session is closed');
       await tx.setAllowObservers(id, allow);
@@ -252,6 +268,7 @@ export class ClassroomService {
   async sendMessage(actor: Actor | null, id: string, body: string) {
     return this.repo.transaction(async (tx) => {
       const { current, s, role } = await this.access(tx, actor, id);
+      this.ensureNotAdmin(current);
       this.participant(role);
       if (!messageWritable(s, this.clock.now()))
         throw new IdentityError('forbidden', 'Messages are read-only');
@@ -282,6 +299,7 @@ export class ClassroomService {
   ) {
     return this.repo.transaction(async (tx) => {
       const { current, s, role } = await this.access(tx, actor, id);
+      this.ensureNotAdmin(current);
       this.participant(role);
       if (!videoJoinable(s, this.clock.now()))
         throw new IdentityError('forbidden', 'Whiteboard is read-only');
@@ -304,8 +322,8 @@ export class ClassroomService {
   }
   async listAssets(actor: Actor | null, id: string) {
     return this.repo.transaction(async (tx) => {
-      const { role } = await this.access(tx, actor, id);
-      this.participant(role);
+      const { current, role } = await this.access(tx, actor, id);
+      if (!current.roles.includes('admin')) this.participant(role);
       return tx.listAssets(id);
     });
   }
@@ -318,7 +336,8 @@ export class ClassroomService {
     if (!this.assets)
       throw new IdentityError('unavailable', 'Storage unavailable');
     await this.repo.transaction(async (tx) => {
-      const { s, role } = await this.access(tx, actor, id);
+      const { current, s, role } = await this.access(tx, actor, id);
+      this.ensureNotAdmin(current);
       this.participant(role);
       if (!messageWritable(s, this.clock.now()))
         throw new IdentityError('forbidden', 'Uploads closed');
@@ -357,8 +376,8 @@ export class ClassroomService {
     if (!this.assets)
       throw new IdentityError('unavailable', 'Storage unavailable');
     return this.repo.transaction(async (tx) => {
-      const { role } = await this.access(tx, actor, id);
-      this.participant(role);
+      const { current, role } = await this.access(tx, actor, id);
+      if (!current.roles.includes('admin')) this.participant(role);
       const asset = await tx.getAsset(id, assetId);
       if (!asset) throw new IdentityError('not_found', 'Asset not found');
       return {
@@ -368,8 +387,8 @@ export class ClassroomService {
   }
   async logs(actor: Actor | null, id: string) {
     return this.repo.transaction(async (tx) => {
-      const { role } = await this.access(tx, actor, id);
-      this.participant(role);
+      const { current, role } = await this.access(tx, actor, id);
+      if (!current.roles.includes('admin')) this.participant(role);
       return tx.listLogs(id);
     });
   }
@@ -386,6 +405,8 @@ export class ClassroomService {
     return this.repo.transaction(async (tx) => {
       const { current, s, role } = await this.access(tx, actor, id);
       this.participant(role);
+      if (current.roles.includes('admin'))
+        throw new IdentityError('forbidden', 'Access denied');
       if (s.status !== 'completed')
         throw new IdentityError('conflict', 'Session must be completed');
       const topicsCovered = input.topicsCovered.trim();
@@ -407,7 +428,7 @@ export class ClassroomService {
   async reviews(actor: Actor | null, id: string) {
     return this.repo.transaction(async (tx) => {
       const { current, role } = await this.access(tx, actor, id);
-      this.participant(role);
+      if (!current.roles.includes('admin')) this.participant(role);
       return tx.listReviews(id, current.userId);
     });
   }
@@ -419,6 +440,8 @@ export class ClassroomService {
     return this.repo.transaction(async (tx) => {
       const { current, s, role } = await this.access(tx, actor, id);
       this.participant(role);
+      if (current.roles.includes('admin'))
+        throw new IdentityError('forbidden', 'Access denied');
       if (s.status !== 'completed')
         throw new IdentityError('conflict', 'Session must be completed');
       if (

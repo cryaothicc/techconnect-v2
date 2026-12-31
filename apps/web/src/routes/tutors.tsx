@@ -274,6 +274,7 @@ function FindTutors() {
     }
   }
 
+  const isAdmin = Boolean(me?.roles.includes('admin'));
   const cards = (result?.items ?? []) as DirectoryTutor[];
 
   const subjectFilterOptions = [
@@ -313,7 +314,11 @@ function FindTutors() {
       {userId && (
         <>
           <form
-            className="grid gap-3 rounded-3xl bg-[var(--tc-surface)] p-4 shadow-[var(--tc-shadow)] md:grid-cols-[minmax(0,220px)_minmax(0,1fr)_auto_auto] md:items-center"
+            className={
+              isAdmin
+                ? 'grid gap-3 rounded-3xl bg-[var(--tc-surface)] p-4 shadow-[var(--tc-shadow)] md:grid-cols-[minmax(0,220px)_minmax(0,1fr)_auto] md:items-center'
+                : 'grid gap-3 rounded-3xl bg-[var(--tc-surface)] p-4 shadow-[var(--tc-shadow)] md:grid-cols-[minmax(0,220px)_minmax(0,1fr)_auto_auto] md:items-center'
+            }
             onSubmit={(e) => {
               e.preventDefault();
               setQuery(q);
@@ -346,18 +351,20 @@ function FindTutors() {
               </div>
             </label>
 
-            <label className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-full bg-[var(--tc-subtle)] px-4 text-sm font-medium text-[var(--tc-ink)]">
-              <input
-                type="checkbox"
-                checked={favorites}
-                onChange={(e) => {
-                  setFavorites(e.target.checked);
-                  setPage(1);
-                }}
-                className="accent-[var(--accent)]"
-              />
-              <span>My favorites</span>
-            </label>
+            {!isAdmin && (
+              <label className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-full bg-[var(--tc-subtle)] px-4 text-sm font-medium text-[var(--tc-ink)]">
+                <input
+                  type="checkbox"
+                  checked={favorites}
+                  onChange={(e) => {
+                    setFavorites(e.target.checked);
+                    setPage(1);
+                  }}
+                  className="accent-[var(--accent)]"
+                />
+                <span>My favorites</span>
+              </label>
+            )}
 
             <Button type="submit" className="h-10 px-6">
               Search
@@ -372,6 +379,7 @@ function FindTutors() {
               <TutorCard
                 key={t.userId}
                 tutor={t}
+                canBook={!isAdmin}
                 selected={
                   bookingTutor?.userId === t.userId ||
                   detailTutor?.userId === t.userId
@@ -381,10 +389,13 @@ function FindTutors() {
                   setDetailTutor(item);
                 }}
                 onBook={(item) => {
+                  if (isAdmin) return;
                   setDetailTutor(null);
                   setBookingTutor(item);
                 }}
-                onToggleFavorite={(item) => void favorite(item)}
+                onToggleFavorite={(item) => {
+                  if (!isAdmin) void favorite(item);
+                }}
               />
             ))}
           </section>
@@ -533,24 +544,26 @@ function FindTutors() {
               >
                 Close
               </Button>
-              <Button
-                type="button"
-                disabled={!detailTutor.accepting}
-                onClick={() => {
-                  const target = detailTutor;
-                  setDetailTutor(null);
-                  setBookingTutor(target);
-                }}
-              >
-                Book session
-              </Button>
+              {!isAdmin && (
+                <Button
+                  type="button"
+                  disabled={!detailTutor.accepting}
+                  onClick={() => {
+                    const target = detailTutor;
+                    setDetailTutor(null);
+                    setBookingTutor(target);
+                  }}
+                >
+                  Book session
+                </Button>
+              )}
             </div>
           </div>
         )}
       </Modal>
 
       <Modal
-        open={Boolean(userId && bookingTutor)}
+        open={Boolean(userId && !isAdmin && bookingTutor)}
         onClose={() => {
           setBookingTutor(null);
           setAvailabilityOpen(false);

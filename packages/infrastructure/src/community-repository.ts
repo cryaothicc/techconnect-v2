@@ -176,6 +176,44 @@ export class DrizzleCommunityRepository implements CommunityRepository {
     }));
   }
 
+  async listOwnPendingResources(
+    uploaderId: string,
+  ): Promise<ResourceListItem[]> {
+    const t = s.resources,
+      p = s.profiles,
+      sub = s.subjects;
+    const rows = await this.db
+      .select({
+        id: t.id,
+        uploaderId: t.uploaderId,
+        uploaderDisplayName: p.displayName,
+        subjectId: t.subjectId,
+        subjectName: sub.name,
+        title: t.title,
+        description: t.description,
+        originalFilename: t.originalFilename,
+        mimeType: t.mimeType,
+        sizeBytes: t.sizeBytes,
+        moderationStatus: t.moderationStatus,
+        downloadCount: t.downloadCount,
+      })
+      .from(t)
+      .innerJoin(p, eq(p.userId, t.uploaderId))
+      .innerJoin(sub, eq(sub.id, t.subjectId))
+      .where(
+        and(
+          eq(t.uploaderId, uploaderId),
+          inArray(t.moderationStatus, ['pending', 'flagged']),
+        ),
+      )
+      .orderBy(desc(t.createdAt))
+      .limit(50);
+    return rows.map((r) => ({
+      ...r,
+      mimeType: r.mimeType as ResourceMimeType,
+    }));
+  }
+
   async listPendingResources(): Promise<PendingResourceItem[]> {
     const t = s.resources,
       p = s.profiles,
@@ -209,6 +247,44 @@ export class DrizzleCommunityRepository implements CommunityRepository {
     }));
   }
 
+  async listOwnPendingResources(
+    uploaderId: string,
+  ): Promise<ResourceListItem[]> {
+    const t = s.resources,
+      p = s.profiles,
+      sub = s.subjects;
+    const rows = await this.db
+      .select({
+        id: t.id,
+        uploaderId: t.uploaderId,
+        uploaderDisplayName: p.displayName,
+        subjectId: t.subjectId,
+        subjectName: sub.name,
+        title: t.title,
+        description: t.description,
+        originalFilename: t.originalFilename,
+        mimeType: t.mimeType,
+        sizeBytes: t.sizeBytes,
+        moderationStatus: t.moderationStatus,
+        downloadCount: t.downloadCount,
+      })
+      .from(t)
+      .innerJoin(p, eq(p.userId, t.uploaderId))
+      .innerJoin(sub, eq(sub.id, t.subjectId))
+      .where(
+        and(
+          eq(t.uploaderId, uploaderId),
+          inArray(t.moderationStatus, ['pending', 'flagged']),
+        ),
+      )
+      .orderBy(desc(t.createdAt))
+      .limit(50);
+    return rows.map((r) => ({
+      ...r,
+      mimeType: r.mimeType as ResourceMimeType,
+    }));
+  }
+
   async updateResourceModeration(
     id: string,
     status: ModerationStatus,
@@ -224,6 +300,14 @@ export class DrizzleCommunityRepository implements CommunityRepository {
         updatedAt: new Date(),
       })
       .where(eq(s.resources.id, id));
+  }
+
+  async deleteResource(id: string) {
+    const rows = await this.db
+      .delete(s.resources)
+      .where(eq(s.resources.id, id))
+      .returning({ id: s.resources.id });
+    return rows.length > 0;
   }
 
   async incrementDownloadCount(id: string): Promise<ResourceData | null> {
@@ -452,6 +536,14 @@ export class DrizzleCommunityRepository implements CommunityRepository {
       .where(eq(s.studyPosts.id, id));
   }
 
+  async deletePost(id: string) {
+    const rows = await this.db
+      .delete(s.studyPosts)
+      .where(eq(s.studyPosts.id, id))
+      .returning({ id: s.studyPosts.id });
+    return rows.length > 0;
+  }
+
   async setAcceptedReply(postId: string, replyId: string) {
     await this.db
       .update(s.studyPosts)
@@ -561,6 +653,14 @@ export class DrizzleCommunityRepository implements CommunityRepository {
       .update(s.studyReplies)
       .set({ moderationStatus: status, updatedAt: new Date() })
       .where(eq(s.studyReplies.id, id));
+  }
+
+  async deleteReply(id: string) {
+    const rows = await this.db
+      .delete(s.studyReplies)
+      .where(eq(s.studyReplies.id, id))
+      .returning({ id: s.studyReplies.id });
+    return rows.length > 0;
   }
 
   async setPostVote(postId: string, userId: string, helpful: boolean) {
