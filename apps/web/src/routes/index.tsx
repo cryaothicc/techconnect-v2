@@ -30,6 +30,7 @@ import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { AppShell } from '../components/app-shell';
 import { HomeRail } from '../components/home/home-rail';
 import { TrackExplorer } from '../components/home/track-explorer';
+import { PublicLanding } from '../components/public-landing';
 import { resolvePrimaryRole } from '../components/ui/role-badge';
 import { TactileIcon } from '../components/ui/tactile-icon';
 import { useToast } from '../components/ui/toast';
@@ -63,6 +64,7 @@ function Home() {
   const [adminPendingCount, setAdminPendingCount] = useState(0);
   const [adminSessionsToday, setAdminSessionsToday] = useState(0);
   const [searchText, setSearchText] = useState('');
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const [rev, setRev] = useState(0);
 
   useEffect(() => {
@@ -257,10 +259,20 @@ function Home() {
   function onQuickSearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const trimmed = searchText.trim();
+    if (!trimmed) {
+      searchInputRef.current?.focus();
+      return;
+    }
     void navigate({
       to: '/tutors',
-      search: trimmed ? { q: trimmed } : {},
+      search: { q: trimmed },
     });
+  }
+
+  if (!userId) {
+    return (
+      <PublicLanding signedIn={false} sessionPending={session.isPending} />
+    );
   }
 
   return (
@@ -550,11 +562,12 @@ function Home() {
                     weight="regular"
                   />
                   <input
+                    ref={searchInputRef}
                     value={searchText}
                     onChange={(e) => setSearchText(e.target.value)}
                     placeholder="Search topics..."
                     aria-label="Quick topic search"
-                    className="min-w-0 flex-1 !bg-transparent px-1 py-1 text-sm focus-visible:!shadow-none"
+                    className="min-w-0 flex-1 !border-transparent !bg-transparent px-1 py-1 text-sm focus-visible:!border-transparent focus-visible:!shadow-none"
                   />
                   <button
                     type="submit"
@@ -764,11 +777,12 @@ function Home() {
                     weight="regular"
                   />
                   <input
+                    ref={searchInputRef}
                     value={searchText}
                     onChange={(e) => setSearchText(e.target.value)}
                     placeholder="Search topics..."
                     aria-label="Quick topic search"
-                    className="min-w-0 flex-1 !bg-transparent px-1 py-1 text-sm focus-visible:!shadow-none"
+                    className="min-w-0 flex-1 !border-transparent !bg-transparent px-1 py-1 text-sm focus-visible:!border-transparent focus-visible:!shadow-none"
                   />
                   <button
                     type="submit"

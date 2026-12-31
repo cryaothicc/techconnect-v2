@@ -1,4 +1,4 @@
-import { createFileRoute } from '@tanstack/react-router';
+import { createFileRoute, Link } from '@tanstack/react-router';
 import type {
   IdentityMe,
   IdentityPolicy,
@@ -218,7 +218,7 @@ function IdentityPage() {
 
   return (
     <AppShell roles={me?.roles}>
-      <div className="mx-auto w-full max-w-4xl space-y-6">
+      <div className="w-full max-w-4xl space-y-6">
         <header className="flex items-center gap-3.5">
           <BrandMark className="h-9 w-9" />
           <div>
@@ -285,6 +285,18 @@ function IdentityPage() {
               </form>
             )}
             <div className="flex flex-wrap gap-2 pt-1">
+              <Link
+                to="/login"
+                className="inline-flex h-10 items-center rounded-full bg-[var(--accent)] px-4 text-xs font-semibold text-white transition-colors hover:bg-[var(--accent-hover)]"
+              >
+                Open clean Log in page
+              </Link>
+              <Link
+                to="/register"
+                className="inline-flex h-10 items-center rounded-full border border-[var(--tc-border)] bg-[var(--tc-surface)] px-4 text-xs font-semibold text-[var(--tc-ink)] transition-colors hover:bg-[var(--tc-subtle)]"
+              >
+                Register new account
+              </Link>
               <Button
                 type="button"
                 variant="outline"

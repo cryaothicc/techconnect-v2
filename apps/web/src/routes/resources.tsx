@@ -215,7 +215,7 @@ function ResourcesPage() {
                   maxLength={100}
                   aria-label="Search resources"
                   placeholder="Search reviewers, labs, cheatsheets..."
-                  className="h-9 min-w-0 flex-1 !bg-transparent px-1 text-sm focus-visible:!shadow-none"
+                  className="h-9 min-w-0 flex-1 !border-transparent !bg-transparent px-1 text-sm focus-visible:!border-transparent focus-visible:!shadow-none"
                 />
               </div>
               <Button type="submit" size="sm">

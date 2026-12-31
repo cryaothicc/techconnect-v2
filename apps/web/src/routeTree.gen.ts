@@ -15,10 +15,13 @@ import { Route as BookingsRouteImport } from './routes/bookings'
 import { Route as CommonsRouteImport } from './routes/commons'
 import { Route as HealthRouteImport } from './routes/health'
 import { Route as IdentityRouteImport } from './routes/identity'
+import { Route as LoginRouteImport } from './routes/login'
+import { Route as RegisterRouteImport } from './routes/register'
 import { Route as ResourcesRouteImport } from './routes/resources'
 import { Route as SafetyRouteImport } from './routes/safety'
 import { Route as SupportRouteImport } from './routes/support'
 import { Route as TutorsRouteImport } from './routes/tutors'
+import { Route as WelcomeRouteImport } from './routes/welcome'
 import { Route as ClassroomSessionIdRouteImport } from './routes/classroom.$sessionId'
 
 const IndexRoute = IndexRouteImport.update({
@@ -51,6 +54,16 @@ const IdentityRoute = IdentityRouteImport.update({
   path: '/identity',
   getParentRoute: () => rootRouteImport,
 } as any)
+const LoginRoute = LoginRouteImport.update({
+  id: '/login',
+  path: '/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RegisterRoute = RegisterRouteImport.update({
+  id: '/register',
+  path: '/register',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ResourcesRoute = ResourcesRouteImport.update({
   id: '/resources',
   path: '/resources',
@@ -71,6 +84,11 @@ const TutorsRoute = TutorsRouteImport.update({
   path: '/tutors',
   getParentRoute: () => rootRouteImport,
 } as any)
+const WelcomeRoute = WelcomeRouteImport.update({
+  id: '/welcome',
+  path: '/welcome',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ClassroomSessionIdRoute = ClassroomSessionIdRouteImport.update({
   id: '/classroom/$sessionId',
   path: '/classroom/$sessionId',
@@ -84,10 +102,13 @@ export interface FileRoutesByFullPath {
   '/commons': typeof CommonsRoute
   '/health': typeof HealthRoute
   '/identity': typeof IdentityRoute
+  '/login': typeof LoginRoute
+  '/register': typeof RegisterRoute
   '/resources': typeof ResourcesRoute
   '/safety': typeof SafetyRoute
   '/support': typeof SupportRoute
   '/tutors': typeof TutorsRoute
+  '/welcome': typeof WelcomeRoute
   '/classroom/$sessionId': typeof ClassroomSessionIdRoute
 }
 export interface FileRoutesByTo {
@@ -97,10 +118,13 @@ export interface FileRoutesByTo {
   '/commons': typeof CommonsRoute
   '/health': typeof HealthRoute
   '/identity': typeof IdentityRoute
+  '/login': typeof LoginRoute
+  '/register': typeof RegisterRoute
   '/resources': typeof ResourcesRoute
   '/safety': typeof SafetyRoute
   '/support': typeof SupportRoute
   '/tutors': typeof TutorsRoute
+  '/welcome': typeof WelcomeRoute
   '/classroom/$sessionId': typeof ClassroomSessionIdRoute
 }
 export interface FileRoutesById {
@@ -111,10 +135,13 @@ export interface FileRoutesById {
   '/commons': typeof CommonsRoute
   '/health': typeof HealthRoute
   '/identity': typeof IdentityRoute
+  '/login': typeof LoginRoute
+  '/register': typeof RegisterRoute
   '/resources': typeof ResourcesRoute
   '/safety': typeof SafetyRoute
   '/support': typeof SupportRoute
   '/tutors': typeof TutorsRoute
+  '/welcome': typeof WelcomeRoute
   '/classroom/$sessionId': typeof ClassroomSessionIdRoute
 }
 export interface FileRouteTypes {
@@ -126,10 +153,13 @@ export interface FileRouteTypes {
     | '/commons'
     | '/health'
     | '/identity'
+    | '/login'
+    | '/register'
     | '/resources'
     | '/safety'
     | '/support'
     | '/tutors'
+    | '/welcome'
     | '/classroom/$sessionId'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -139,10 +169,13 @@ export interface FileRouteTypes {
     | '/commons'
     | '/health'
     | '/identity'
+    | '/login'
+    | '/register'
     | '/resources'
     | '/safety'
     | '/support'
     | '/tutors'
+    | '/welcome'
     | '/classroom/$sessionId'
   id:
     | '__root__'
@@ -152,10 +185,13 @@ export interface FileRouteTypes {
     | '/commons'
     | '/health'
     | '/identity'
+    | '/login'
+    | '/register'
     | '/resources'
     | '/safety'
     | '/support'
     | '/tutors'
+    | '/welcome'
     | '/classroom/$sessionId'
   fileRoutesById: FileRoutesById
 }
@@ -166,10 +202,13 @@ export interface RootRouteChildren {
   CommonsRoute: typeof CommonsRoute
   HealthRoute: typeof HealthRoute
   IdentityRoute: typeof IdentityRoute
+  LoginRoute: typeof LoginRoute
+  RegisterRoute: typeof RegisterRoute
   ResourcesRoute: typeof ResourcesRoute
   SafetyRoute: typeof SafetyRoute
   SupportRoute: typeof SupportRoute
   TutorsRoute: typeof TutorsRoute
+  WelcomeRoute: typeof WelcomeRoute
   ClassroomSessionIdRoute: typeof ClassroomSessionIdRoute
 }
 
@@ -217,6 +256,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IdentityRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/login': {
+      id: '/login'
+      path: '/login'
+      fullPath: '/login'
+      preLoaderRoute: typeof LoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/register': {
+      id: '/register'
+      path: '/register'
+      fullPath: '/register'
+      preLoaderRoute: typeof RegisterRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/resources': {
       id: '/resources'
       path: '/resources'
@@ -245,6 +298,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TutorsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/welcome': {
+      id: '/welcome'
+      path: '/welcome'
+      fullPath: '/welcome'
+      preLoaderRoute: typeof WelcomeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/classroom/$sessionId': {
       id: '/classroom/$sessionId'
       path: '/classroom/$sessionId'
@@ -262,10 +322,13 @@ const rootRouteChildren: RootRouteChildren = {
   CommonsRoute: CommonsRoute,
   HealthRoute: HealthRoute,
   IdentityRoute: IdentityRoute,
+  LoginRoute: LoginRoute,
+  RegisterRoute: RegisterRoute,
   ResourcesRoute: ResourcesRoute,
   SafetyRoute: SafetyRoute,
   SupportRoute: SupportRoute,
   TutorsRoute: TutorsRoute,
+  WelcomeRoute: WelcomeRoute,
   ClassroomSessionIdRoute: ClassroomSessionIdRoute,
 }
 export const routeTree = rootRouteImport

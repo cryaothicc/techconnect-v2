@@ -510,10 +510,10 @@ function CommonsPage() {
             </Button>
           </div>
 
-          <article className="space-y-4 rounded-3xl bg-[var(--tc-surface)] p-6 shadow-[var(--tc-shadow)] sm:p-7">
+          <article className="space-y-4 rounded-3xl border border-[var(--tc-border)] bg-[var(--tc-surface)] p-6 shadow-[var(--tc-shadow)] sm:p-7">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="rounded-full bg-[var(--tc-subtle)] px-3 py-1 font-medium text-[var(--tc-ink)]">
+                <span className="rounded-full bg-[var(--accent-soft)] px-3 py-1 font-semibold text-[var(--accent-ink)]">
                   {thread.post.subjectName}
                 </span>
                 <span className="text-[var(--tc-muted)]">
@@ -564,7 +564,7 @@ function CommonsPage() {
             )}
 
             {thread.post.moderationStatus === 'approved' && (
-              <div className="flex flex-wrap items-center gap-2 pt-1">
+              <div className="flex flex-wrap items-center gap-2 border-t border-[var(--tc-border)]/70 pt-3.5">
                 <Button
                   type="button"
                   size="sm"
@@ -630,8 +630,8 @@ function CommonsPage() {
           )}
 
           {thread.post.moderationStatus === 'approved' && (
-            <section className="rounded-3xl bg-[var(--tc-surface)] p-5 shadow-[var(--tc-shadow)]">
-              <form onSubmit={addReply} className="grid gap-3">
+            <section className="rounded-2xl border border-[var(--tc-border)]/80 bg-[var(--tc-surface)] p-4 shadow-[var(--tc-shadow)]">
+              <form onSubmit={addReply} className="grid gap-2.5">
                 <label className="grid gap-1.5 text-xs font-semibold text-[var(--tc-muted)]">
                   Add a reply
                   <textarea
@@ -639,9 +639,9 @@ function CommonsPage() {
                     required
                     minLength={2}
                     maxLength={4000}
-                    rows={3}
+                    rows={2}
                     placeholder="Write a clear, helpful explanation..."
-                    className="rounded-2xl px-3.5 py-2.5 text-sm"
+                    className="rounded-2xl px-3.5 py-2 text-sm"
                   />
                 </label>
                 <div className="flex justify-end">
@@ -653,7 +653,7 @@ function CommonsPage() {
             </section>
           )}
 
-          <section className="space-y-3">
+          <section className="space-y-3 border-t border-[var(--tc-border)]/70 pt-4">
             <h3 className="px-1 text-sm font-semibold text-[var(--tc-ink)]">
               Replies ({thread.replies.length})
             </h3>
@@ -675,227 +675,271 @@ function CommonsPage() {
                 const isReplyingHere = replyingToId === r.id;
 
                 return (
-                  <div key={r.id} className="space-y-2.5">
-                    <article
-                      className={
-                        isAccepted
-                          ? 'space-y-2.5 rounded-3xl border border-[#16A34A]/35 bg-[var(--tc-surface)] p-5 shadow-[var(--tc-shadow)]'
-                          : 'space-y-2.5 rounded-3xl bg-[var(--tc-surface)] p-5 shadow-[var(--tc-shadow)]'
-                      }
-                    >
-                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                        <p className="font-semibold text-[var(--tc-ink)]">
-                          {r.authorDisplayName}{' '}
-                          <span className="font-normal text-[var(--tc-faint)]">
-                            · {formatManila(r.createdAt)}
-                          </span>
-                        </p>
-                        <div className="flex items-center gap-2">
-                          {isAccepted && (
-                            <span className="inline-flex items-center gap-1.5 font-semibold text-[#15803D] dark:text-[#4ADE80]">
-                              <span className="h-1.5 w-1.5 rounded-full bg-[#16A34A] dark:bg-[#4ADE80]" />
-                              Accepted Answer
-                            </span>
-                          )}
-                          {hasChildren && (
-                            <button
-                              type="button"
-                              onClick={() => toggleReplyCollapse(r.id)}
-                              className="tc-meta-mono rounded-full bg-[var(--tc-subtle)] px-2 py-0.5 text-[11px] text-[var(--tc-muted)] transition-colors duration-[var(--dur-fast)] [transition-timing-function:var(--ease-ui)] hover:text-[var(--tc-ink)]"
-                            >
-                              {isCollapsed
-                                ? `+ ${descCount} ${descCount === 1 ? 'reply' : 'replies'}`
-                                : 'Collapse'}
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                      <p className="whitespace-pre-wrap text-sm leading-relaxed text-[var(--tc-ink)]">
-                        {r.body}
-                      </p>
-                      {r.offPlatformWarnings.length > 0 && (
-                        <p
-                          role="alert"
-                          className="rounded-xl border border-[#D97706]/35 bg-[#FEF7E6] p-2.5 text-xs text-[#92400E] dark:border-[#FBBF24]/30 dark:bg-[#2A2212] dark:text-[#FDE68A]"
-                        >
-                          Off-platform link warning:{' '}
-                          {r.offPlatformWarnings.join(', ')}
-                        </p>
-                      )}
-                      <div className="flex flex-wrap gap-2 pt-1">
-                        {r.moderationStatus === 'approved' && (
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            onClick={() =>
-                              void run(async () => {
-                                await read(
-                                  await api.api.community.commons.replies[
-                                    ':id'
-                                  ].vote.$put({
-                                    param: { id: r.id },
-                                    json: { helpful: !r.viewerVoted },
-                                  }),
-                                );
-                              })
-                            }
-                          >
-                            <ThumbsUpIcon
-                              className="h-3.5 w-3.5"
-                              weight={r.viewerVoted ? 'fill' : 'regular'}
-                            />
-                            <span>
-                              {r.viewerVoted ? 'Unmark helpful' : 'Helpful'} (
-                              {r.helpfulCount})
-                            </span>
-                          </Button>
-                        )}
-                        {thread.post.moderationStatus === 'approved' &&
-                          r.moderationStatus === 'approved' && (
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant={isReplyingHere ? 'tinted' : 'ghost'}
-                              onClick={() => {
-                                setReplyingToId((prev) =>
-                                  prev === r.id ? null : r.id,
-                                );
-                                setReplyDraft('');
-                              }}
-                            >
-                              <ArrowBendUpLeftIcon
-                                className="h-3.5 w-3.5"
-                                weight="regular"
-                              />
-                              <span>Reply</span>
-                            </Button>
-                          )}
-                        {canAccept && !isAccepted && (
-                          <Button
-                            type="button"
-                            size="sm"
-                            onClick={() =>
-                              void acceptReply(thread.post.id, r.id)
-                            }
-                          >
-                            <CheckCircleIcon
-                              className="h-3.5 w-3.5"
-                              weight="regular"
-                            />
-                            <span>Accept answer</span>
-                          </Button>
-                        )}
-                      </div>
-
-                      <div
-                        className="tc-collapse"
-                        data-open={isReplyingHere ? 'true' : 'false'}
+                  <div
+                    key={r.id}
+                    className={
+                      depth === 0
+                        ? 'flex items-stretch gap-2.5 sm:gap-3.5'
+                        : 'space-y-2'
+                    }
+                  >
+                    {depth === 0 && (
+                      <button
+                        type="button"
+                        onClick={() => toggleReplyCollapse(r.id)}
+                        aria-label={
+                          isCollapsed
+                            ? 'Expand reply branch'
+                            : 'Collapse reply branch'
+                        }
+                        title={
+                          isCollapsed
+                            ? 'Click to expand reply branch'
+                            : 'Click to collapse reply branch'
+                        }
+                        className="group/rootline flex w-3.5 shrink-0 justify-center py-1 focus-visible:outline-none"
                       >
-                        <div className="tc-collapse-inner">
-                          {isReplyingHere && (
-                            <form
-                              onSubmit={(e) => void addNestedReply(e, r.id)}
-                              className="mt-2 grid gap-2.5 border-t border-[var(--tc-border)]/70 pt-3"
+                        <span
+                          className={
+                            isCollapsed
+                              ? 'w-[2px] rounded-full bg-[var(--accent)]/70 transition-colors duration-[var(--dur-fast)] [transition-timing-function:var(--ease-ui)]'
+                              : 'w-[2px] rounded-full bg-[var(--tc-border)] transition-colors duration-[var(--dur-fast)] [transition-timing-function:var(--ease-ui)] group-hover/rootline:bg-[var(--accent)]'
+                          }
+                        />
+                      </button>
+                    )}
+
+                    <div className="min-w-0 flex-1 space-y-2.5">
+                      <article
+                        className={
+                          isAccepted
+                            ? 'space-y-2 rounded-2xl border border-[#16A34A]/40 bg-[var(--tc-surface)]/95 p-4'
+                            : depth === 0
+                              ? 'space-y-2 rounded-2xl border border-[var(--tc-border)]/70 bg-[var(--tc-surface)]/80 p-4'
+                              : 'space-y-2 rounded-2xl border border-[var(--tc-border)]/60 bg-[var(--tc-subtle)]/55 p-3.5'
+                        }
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                          <p className="font-semibold text-[var(--tc-ink)]">
+                            {r.authorDisplayName}{' '}
+                            <span className="font-normal text-[var(--tc-faint)]">
+                              · {formatManila(r.createdAt)}
+                            </span>
+                          </p>
+                          <div className="flex items-center gap-2">
+                            {isAccepted && (
+                              <span className="inline-flex items-center gap-1.5 font-semibold text-[#15803D] dark:text-[#4ADE80]">
+                                <span className="h-1.5 w-1.5 rounded-full bg-[#16A34A] dark:bg-[#4ADE80]" />
+                                Accepted Answer
+                              </span>
+                            )}
+                            {(hasChildren || depth === 0) && (
+                              <button
+                                type="button"
+                                onClick={() => toggleReplyCollapse(r.id)}
+                                className="tc-meta-mono rounded-full bg-[var(--tc-subtle)] px-2 py-0.5 text-[11px] text-[var(--tc-muted)] transition-colors duration-[var(--dur-fast)] [transition-timing-function:var(--ease-ui)] hover:text-[var(--tc-ink)]"
+                              >
+                                {isCollapsed
+                                  ? hasChildren
+                                    ? `+ ${descCount} ${descCount === 1 ? 'reply' : 'replies'}`
+                                    : 'Expand'
+                                  : 'Collapse'}
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                        {(!isCollapsed || depth > 0) && (
+                          <p className="whitespace-pre-wrap text-sm leading-relaxed text-[var(--tc-ink)]">
+                            {r.body}
+                          </p>
+                        )}
+                        {(!isCollapsed || depth > 0) &&
+                          r.offPlatformWarnings.length > 0 && (
+                            <p
+                              role="alert"
+                              className="rounded-xl border border-[#D97706]/35 bg-[#FEF7E6] p-2.5 text-xs text-[#92400E] dark:border-[#FBBF24]/30 dark:bg-[#2A2212] dark:text-[#FDE68A]"
                             >
-                              <label className="grid gap-1 text-xs font-semibold text-[var(--tc-muted)]">
-                                Reply to {r.authorDisplayName}
-                                <textarea
-                                  value={replyDraft}
-                                  onChange={(e) =>
-                                    setReplyDraft(e.target.value)
-                                  }
-                                  required
-                                  minLength={2}
-                                  maxLength={4000}
-                                  rows={2}
-                                  placeholder="Write a nested reply..."
-                                  className="rounded-2xl px-3.5 py-2 text-sm"
+                              Off-platform link warning:{' '}
+                              {r.offPlatformWarnings.join(', ')}
+                            </p>
+                          )}
+                        {(!isCollapsed || depth > 0) && (
+                          <div className="flex flex-wrap gap-2 pt-0.5">
+                            {r.moderationStatus === 'approved' && (
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                onClick={() =>
+                                  void run(async () => {
+                                    await read(
+                                      await api.api.community.commons.replies[
+                                        ':id'
+                                      ].vote.$put({
+                                        param: { id: r.id },
+                                        json: { helpful: !r.viewerVoted },
+                                      }),
+                                    );
+                                  })
+                                }
+                              >
+                                <ThumbsUpIcon
+                                  className="h-3.5 w-3.5"
+                                  weight={r.viewerVoted ? 'fill' : 'regular'}
                                 />
-                              </label>
-                              <div className="flex justify-end gap-2">
+                                <span>
+                                  {r.viewerVoted ? 'Unmark helpful' : 'Helpful'}{' '}
+                                  ({r.helpfulCount})
+                                </span>
+                              </Button>
+                            )}
+                            {thread.post.moderationStatus === 'approved' &&
+                              r.moderationStatus === 'approved' && (
                                 <Button
                                   type="button"
                                   size="sm"
-                                  variant="ghost"
+                                  variant={isReplyingHere ? 'tinted' : 'ghost'}
                                   onClick={() => {
-                                    setReplyingToId(null);
+                                    setReplyingToId((prev) =>
+                                      prev === r.id ? null : r.id,
+                                    );
                                     setReplyDraft('');
                                   }}
                                 >
-                                  Cancel
+                                  <ArrowBendUpLeftIcon
+                                    className="h-3.5 w-3.5"
+                                    weight="regular"
+                                  />
+                                  <span>Reply</span>
                                 </Button>
-                                <Button type="submit" size="sm">
-                                  Post reply
-                                </Button>
-                              </div>
-                            </form>
-                          )}
-                        </div>
-                      </div>
-                    </article>
-
-                    {hasChildren && (
-                      <div
-                        className={
-                          depth < 4
-                            ? 'flex items-stretch gap-2.5 pl-1 sm:gap-3.5 sm:pl-2'
-                            : 'flex items-stretch gap-2 pl-0.5'
-                        }
-                      >
-                        <button
-                          type="button"
-                          onClick={() => toggleReplyCollapse(r.id)}
-                          aria-label={
-                            isCollapsed
-                              ? 'Expand reply thread'
-                              : 'Collapse reply thread'
-                          }
-                          title={
-                            isCollapsed
-                              ? 'Click to expand reply thread'
-                              : 'Click to collapse reply thread'
-                          }
-                          className="group/threadline flex w-4 shrink-0 justify-center py-1 focus-visible:outline-none"
-                        >
-                          <span
-                            className={
-                              isCollapsed
-                                ? 'w-[2px] rounded-full bg-[var(--accent)]/60 transition-colors duration-[var(--dur-fast)] [transition-timing-function:var(--ease-ui)]'
-                                : 'w-[2px] rounded-full bg-[var(--tc-border)] transition-colors duration-[var(--dur-fast)] [transition-timing-function:var(--ease-ui)] group-hover/threadline:bg-[var(--accent)]'
-                            }
-                          />
-                        </button>
-
-                        <div className="min-w-0 flex-1 space-y-2.5">
-                          <div
-                            className="tc-collapse"
-                            data-open={isCollapsed ? 'false' : 'true'}
-                          >
-                            <div className="tc-collapse-inner space-y-2.5">
-                              {node.children.map((child) =>
-                                renderReplyNode(child, depth + 1),
                               )}
-                            </div>
+                            {canAccept && !isAccepted && (
+                              <Button
+                                type="button"
+                                size="sm"
+                                onClick={() =>
+                                  void acceptReply(thread.post.id, r.id)
+                                }
+                              >
+                                <CheckCircleIcon
+                                  className="h-3.5 w-3.5"
+                                  weight="regular"
+                                />
+                                <span>Accept answer</span>
+                              </Button>
+                            )}
                           </div>
+                        )}
 
-                          {isCollapsed && (
-                            <button
-                              type="button"
-                              onClick={() => toggleReplyCollapse(r.id)}
-                              className="inline-flex items-center gap-1.5 rounded-full border border-[var(--tc-border)] bg-[var(--tc-surface)] px-3 py-1 text-xs font-medium text-[var(--tc-muted)] transition-colors duration-[var(--dur-fast)] [transition-timing-function:var(--ease-ui)] hover:border-[var(--accent)]/40 hover:text-[var(--accent-ink)]"
-                            >
-                              <span>
-                                Expand {descCount}{' '}
-                                {descCount === 1
-                                  ? 'nested reply'
-                                  : 'nested replies'}
-                              </span>
-                            </button>
-                          )}
+                        <div
+                          className="tc-collapse"
+                          data-open={isReplyingHere ? 'true' : 'false'}
+                        >
+                          <div className="tc-collapse-inner">
+                            {isReplyingHere && (
+                              <form
+                                onSubmit={(e) => void addNestedReply(e, r.id)}
+                                className="mt-2 grid gap-2.5 border-t border-[var(--tc-border)]/70 pt-3"
+                              >
+                                <label className="grid gap-1 text-xs font-semibold text-[var(--tc-muted)]">
+                                  Reply to {r.authorDisplayName}
+                                  <textarea
+                                    value={replyDraft}
+                                    onChange={(e) =>
+                                      setReplyDraft(e.target.value)
+                                    }
+                                    required
+                                    minLength={2}
+                                    maxLength={4000}
+                                    rows={2}
+                                    placeholder="Write a nested reply..."
+                                    className="rounded-2xl px-3.5 py-2 text-sm"
+                                  />
+                                </label>
+                                <div className="flex justify-end gap-2">
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="ghost"
+                                    onClick={() => {
+                                      setReplyingToId(null);
+                                      setReplyDraft('');
+                                    }}
+                                  >
+                                    Cancel
+                                  </Button>
+                                  <Button type="submit" size="sm">
+                                    Post reply
+                                  </Button>
+                                </div>
+                              </form>
+                            )}
+                          </div>
                         </div>
-                      </div>
-                    )}
+                      </article>
+
+                      {hasChildren && (
+                        <div
+                          className={
+                            depth < 4
+                              ? 'flex items-stretch gap-2.5 pl-1 sm:gap-3.5 sm:pl-2'
+                              : 'flex items-stretch gap-2 pl-0.5'
+                          }
+                        >
+                          <button
+                            type="button"
+                            onClick={() => toggleReplyCollapse(r.id)}
+                            aria-label={
+                              isCollapsed
+                                ? 'Expand reply thread'
+                                : 'Collapse reply thread'
+                            }
+                            title={
+                              isCollapsed
+                                ? 'Click to expand reply thread'
+                                : 'Click to collapse reply thread'
+                            }
+                            className="group/threadline flex w-4 shrink-0 justify-center py-1 focus-visible:outline-none"
+                          >
+                            <span
+                              className={
+                                isCollapsed
+                                  ? 'w-[2px] rounded-full bg-[var(--accent)]/60 transition-colors duration-[var(--dur-fast)] [transition-timing-function:var(--ease-ui)]'
+                                  : 'w-[2px] rounded-full bg-[var(--tc-border)] transition-colors duration-[var(--dur-fast)] [transition-timing-function:var(--ease-ui)] group-hover/threadline:bg-[var(--accent)]'
+                              }
+                            />
+                          </button>
+
+                          <div className="min-w-0 flex-1 space-y-2.5">
+                            <div
+                              className="tc-collapse"
+                              data-open={isCollapsed ? 'false' : 'true'}
+                            >
+                              <div className="tc-collapse-inner space-y-2.5">
+                                {node.children.map((child) =>
+                                  renderReplyNode(child, depth + 1),
+                                )}
+                              </div>
+                            </div>
+
+                            {isCollapsed && (
+                              <button
+                                type="button"
+                                onClick={() => toggleReplyCollapse(r.id)}
+                                className="inline-flex items-center gap-1.5 rounded-full border border-[var(--tc-border)] bg-[var(--tc-surface)] px-3 py-1 text-xs font-medium text-[var(--tc-muted)] transition-colors duration-[var(--dur-fast)] [transition-timing-function:var(--ease-ui)] hover:border-[var(--accent)]/40 hover:text-[var(--accent-ink)]"
+                              >
+                                <span>
+                                  Expand {descCount}{' '}
+                                  {descCount === 1
+                                    ? 'nested reply'
+                                    : 'nested replies'}
+                                </span>
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      )}
+                    </div>
                   </div>
                 );
               }
@@ -936,7 +980,7 @@ function CommonsPage() {
                     maxLength={100}
                     aria-label="Search"
                     placeholder="Search questions, study notes, topics..."
-                    className="h-9 min-w-0 flex-1 !bg-transparent px-1 text-sm focus-visible:!shadow-none"
+                    className="h-9 min-w-0 flex-1 !border-transparent !bg-transparent px-1 text-sm focus-visible:!border-transparent focus-visible:!shadow-none"
                   />
                 </div>
                 <div className="flex items-center gap-2">

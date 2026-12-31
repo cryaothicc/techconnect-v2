@@ -7,6 +7,7 @@ import {
 } from '@tanstack/react-router';
 import { AppHeader } from '../components/app-header';
 import { ToastProvider } from '../components/ui/toast';
+import { authClient } from '../lib/auth';
 import { ThemeProvider, themeInitScript } from '../lib/theme';
 import stylesheet from '../styles.css?url';
 
@@ -32,11 +33,17 @@ export const Route = createRootRoute({
 
 function PersistentRootLayout() {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const session = authClient.useSession();
   const isClassroom = pathname.startsWith('/classroom/');
+  const isStandalone =
+    pathname === '/welcome' ||
+    pathname === '/login' ||
+    pathname === '/register' ||
+    (pathname === '/' && !session.data?.user.id);
 
   return (
     <div className="min-h-screen">
-      {!isClassroom && <AppHeader />}
+      {!isClassroom && !isStandalone && <AppHeader />}
       <Outlet />
     </div>
   );
