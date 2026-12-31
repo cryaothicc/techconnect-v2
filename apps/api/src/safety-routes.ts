@@ -302,5 +302,10 @@ export function safetyRoutes(getRuntime: () => IdentityHttpRuntime | null) {
     )
     .get('/admin/analytics', async (c) =>
       c.json(await service(c.get('runtime')).analytics(c.get('actor'))),
+    )
+    .get('/admin/sessions', async (c) =>
+      c.json(
+        await service(c.get('runtime')).listSessionHistory(c.get('actor')),
+      ),
     );
 }

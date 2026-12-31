@@ -3,7 +3,10 @@ import {
   HeadContent,
   Outlet,
   Scripts,
+  useRouterState,
 } from '@tanstack/react-router';
+import { AppHeader } from '../components/app-header';
+import { ToastProvider } from '../components/ui/toast';
 import { ThemeProvider, themeInitScript } from '../lib/theme';
 import stylesheet from '../styles.css?url';
 
@@ -27,6 +30,18 @@ export const Route = createRootRoute({
   component: Root,
 });
 
+function PersistentRootLayout() {
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const isClassroom = pathname.startsWith('/classroom/');
+
+  return (
+    <div className="min-h-screen">
+      {!isClassroom && <AppHeader />}
+      <Outlet />
+    </div>
+  );
+}
+
 function Root() {
   return (
     <html lang="en" suppressHydrationWarning>
@@ -36,7 +51,9 @@ function Root() {
       </head>
       <body className="min-h-screen antialiased">
         <ThemeProvider>
-          <Outlet />
+          <ToastProvider>
+            <PersistentRootLayout />
+          </ToastProvider>
         </ThemeProvider>
         <Scripts />
       </body>

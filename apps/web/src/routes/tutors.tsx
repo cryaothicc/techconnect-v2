@@ -1,4 +1,9 @@
-import { MagnifyingGlassIcon, StarIcon } from '@phosphor-icons/react';
+import {
+  CaretRightIcon,
+  MagnifyingGlassIcon,
+  StarIcon,
+  UsersIcon,
+} from '@phosphor-icons/react';
 import { createFileRoute, Link } from '@tanstack/react-router';
 import type {
   Availability,
@@ -7,15 +12,17 @@ import type {
   TutorCard as TutorCardModel,
   TutorPage,
 } from '@techconnect/contracts';
-import { type FormEvent, useEffect, useState } from 'react';
+import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { AppShell } from '../components/app-shell';
 import {
   type DirectoryTutor,
   TutorCard,
 } from '../components/tutors/tutor-card';
 import { Button } from '../components/ui/button';
+import { EmptyState } from '../components/ui/empty-state';
 import { Modal } from '../components/ui/modal';
 import { SelectMenu } from '../components/ui/select-menu';
+import { useToast } from '../components/ui/toast';
 import { api } from '../lib/api';
 import { authClient } from '../lib/auth';
 import { defaultWeekly, initials, read } from '../lib/marketplace-ui';
@@ -45,6 +52,10 @@ const dayNames = [
 function FindTutors() {
   const { subjectId: initialSubjectParam, q: initialQParam } =
     Route.useSearch();
+  const toast = useToast();
+  const toastRef = useRef(toast);
+  toastRef.current = toast;
+
   const session = authClient.useSession();
   const userId = session.data?.user.id;
   const [subjects, setSubjects] = useState<Subject[]>([]);
@@ -55,8 +66,8 @@ function FindTutors() {
   const [page, setPage] = useState(1);
   const [result, setResult] = useState<TutorPage | null>(null);
   const [bookingTutor, setBookingTutor] = useState<DirectoryTutor | null>(null);
+  const [availabilityOpen, setAvailabilityOpen] = useState(false);
   const [detailTutor, setDetailTutor] = useState<DirectoryTutor | null>(null);
-  const [notice, setNotice] = useState('');
   const [availability, setAvailability] = useState<Availability | null>(null);
   const activeModalTutor = bookingTutor ?? detailTutor;
   const activeModalTutorId = activeModalTutor?.userId;
@@ -99,7 +110,7 @@ function FindTutors() {
         }
       })
       .catch(() => {
-        if (active) setNotice('Could not load tutor discovery.');
+        if (active) toastRef.current.error('Could not load tutor discovery.');
       });
     return () => {
       active = false;
@@ -168,7 +179,7 @@ function FindTutors() {
         if (active) setResult(data);
       })
       .catch(() => {
-        if (active) setNotice('Search unavailable.');
+        if (active) toastRef.current.error('Search unavailable.');
       });
     return () => {
       active = false;
@@ -189,7 +200,7 @@ function FindTutors() {
         if (active) {
           setBookingTutor(null);
           setDetailTutor(null);
-          setNotice('Availability could not be loaded.');
+          toastRef.current.warning('Availability could not be loaded.');
         }
       });
     return () => {
@@ -206,13 +217,13 @@ function FindTutors() {
         }),
       );
       setRevision((n) => n + 1);
-      setNotice(
+      toast.success(
         tutor.favorite
           ? 'Removed from your private favorites.'
           : 'Saved to your private favorites.',
       );
     } catch {
-      setNotice('Could not update favorite.');
+      toast.error('Could not update favorite.');
     }
   }
 
@@ -224,11 +235,11 @@ function FindTutors() {
     const local = String(form.get('start') ?? '');
     const start = local ? new Date(`${local}+08:00`) : null;
     if (mode === 'scheduled' && (!start || !Number.isFinite(start.getTime()))) {
-      setNotice('Enter a Manila date and time.');
+      toast.warning('Enter a Manila date and time.');
       return;
     }
     if (form.get('honor') !== 'on') {
-      setNotice('Confirm the honor code.');
+      toast.warning('Confirm the honor code.');
       return;
     }
     const intent = {
@@ -255,9 +266,9 @@ function FindTutors() {
         await read(await api.api.marketplace.bookings.$post({ json: intent }));
       }
       setBookingTutor(null);
-      setNotice('Booking submitted. View it in My bookings.');
+      toast.success('Booking submitted. View it in My bookings.');
     } catch {
-      setNotice(
+      toast.error(
         'Booking could not be created. Check availability and details.',
       );
     }
@@ -275,7 +286,7 @@ function FindTutors() {
   ).slice();
 
   return (
-    <AppShell isTutor={me?.roles.includes('tutor')}>
+    <AppShell roles={me?.roles}>
       <div>
         <h1 className="text-2xl font-bold tracking-tight text-[var(--tc-ink)] sm:text-3xl">
           Find Tutors
@@ -379,14 +390,26 @@ function FindTutors() {
           </section>
 
           {result?.items.length === 0 && (
-            <div className="rounded-3xl border border-dashed border-[var(--tc-dashed)] bg-[var(--tc-surface)]/70 p-8 text-center">
-              <p className="text-sm font-semibold text-[var(--tc-ink)]">
-                No tutors found.
-              </p>
-              <p className="mt-1 text-xs text-[var(--tc-muted)]">
-                Try another subject or clear your topic search.
-              </p>
-            </div>
+            <EmptyState
+              icon={UsersIcon}
+              title="No tutors found."
+              description="Try another CIT track, clear your topic filter, or toggle favorites off."
+              action={
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => {
+                    setSubjectId('');
+                    setQ('');
+                    setQuery('');
+                    setFavorites(false);
+                    setPage(1);
+                  }}
+                >
+                  Show all tracks
+                </Button>
+              }
+            />
           )}
 
           <div className="mx-auto flex w-fit items-center gap-4 rounded-full bg-[var(--tc-surface)] px-2.5 py-2 shadow-[var(--tc-shadow)]">
@@ -528,7 +551,10 @@ function FindTutors() {
 
       <Modal
         open={Boolean(userId && bookingTutor)}
-        onClose={() => setBookingTutor(null)}
+        onClose={() => {
+          setBookingTutor(null);
+          setAvailabilityOpen(false);
+        }}
         title={bookingTutor ? `Book ${bookingTutor.displayName}` : 'Book tutor'}
         eyebrow="Request a 1-on-1 session"
         maxWidthClass="max-w-xl"
@@ -550,7 +576,10 @@ function FindTutors() {
                   type="button"
                   size="sm"
                   variant="outline"
-                  onClick={() => setBookingTutor(null)}
+                  onClick={() => {
+                    setBookingTutor(null);
+                    setAvailabilityOpen(false);
+                  }}
                 >
                   Cancel
                 </Button>
@@ -565,37 +594,62 @@ function FindTutors() {
         {bookingTutor && (
           <div className="space-y-3.5">
             {availability && (
-              <details className="rounded-2xl bg-[var(--tc-subtle)] p-3 text-xs">
-                <summary className="cursor-pointer font-semibold text-[var(--tc-ink)]">
-                  Availability · Asia/Manila
-                </summary>
-                <ul className="mt-2.5 grid gap-1.5 sm:grid-cols-2">
-                  {weeklyRows.map((w) => (
-                    <li
-                      key={w.dayOfWeek}
-                      className="flex justify-between rounded-xl bg-[var(--tc-surface)] px-3 py-2 text-[var(--tc-muted)]"
-                    >
-                      <span className="font-semibold text-[var(--tc-ink)]">
-                        {dayNames[w.dayOfWeek]}
-                      </span>
-                      <span className="tabular-nums">
-                        {w.active
-                          ? `${w.startTime}–${w.endTime}`
-                          : 'Unavailable'}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-                {availability.overrides.map((o) => (
-                  <p
-                    key={o.date}
-                    className="mt-2 tabular-nums text-[var(--tc-muted)]"
-                  >
-                    {o.date} ·{' '}
-                    {o.active ? `${o.startTime}–${o.endTime}` : 'Unavailable'}
-                  </p>
-                ))}
-              </details>
+              <div className="rounded-2xl bg-[var(--tc-subtle)] p-3 text-xs">
+                <button
+                  type="button"
+                  aria-expanded={availabilityOpen}
+                  onClick={() => setAvailabilityOpen((v) => !v)}
+                  className="flex w-full items-center justify-between gap-2 text-left font-semibold text-[var(--tc-ink)] focus-visible:outline-none"
+                >
+                  <span>Availability · Asia/Manila</span>
+                  <CaretRightIcon
+                    className={`h-3.5 w-3.5 shrink-0 text-[var(--tc-muted)] transition-transform duration-[280ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                      availabilityOpen ? 'rotate-90' : 'rotate-0'
+                    }`}
+                    weight="bold"
+                  />
+                </button>
+                <div
+                  className={`grid transition-[grid-template-rows,opacity] duration-[280ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                    availabilityOpen
+                      ? 'grid-rows-[1fr] opacity-100'
+                      : 'grid-rows-[0fr] opacity-0'
+                  }`}
+                >
+                  <div className="overflow-hidden">
+                    <div className="pt-2.5">
+                      <ul className="grid gap-1.5 sm:grid-cols-2">
+                        {weeklyRows.map((w) => (
+                          <li
+                            key={w.dayOfWeek}
+                            className="flex justify-between rounded-xl bg-[var(--tc-surface)] px-3 py-2 text-[var(--tc-muted)]"
+                          >
+                            <span className="font-semibold text-[var(--tc-ink)]">
+                              {dayNames[w.dayOfWeek]}
+                            </span>
+                            <span className="tabular-nums">
+                              {w.active
+                                ? `${w.startTime}–${w.endTime}`
+                                : 'Unavailable'}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                      {availability.overrides.map((o) => (
+                        <p
+                          key={o.date}
+                          className="mt-2 tabular-nums text-[var(--tc-muted)]"
+                        >
+                          {o.date} ·{' '}
+                          {o.active
+                            ? `${o.startTime}–${o.endTime}`
+                            : 'Unavailable'}
+                        </p>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              </div>
             )}
 
             <form id="book-tutor-form" onSubmit={book} className="grid gap-3">
@@ -689,17 +743,6 @@ function FindTutors() {
           </div>
         )}
       </Modal>
-
-      {notice ? (
-        <p
-          role="status"
-          className="rounded-full bg-[var(--tc-surface)] px-4 py-2.5 text-sm font-medium text-[var(--tc-ink)] shadow-[var(--tc-shadow)]"
-        >
-          {notice}
-        </p>
-      ) : (
-        <p role="status" className="sr-only" />
-      )}
     </AppShell>
   );
 }

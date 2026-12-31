@@ -44,8 +44,8 @@ export function TutorCard({
     <article
       className={
         selected
-          ? 'flex h-full flex-col rounded-3xl bg-[var(--tc-surface)] p-5 shadow-[var(--tc-shadow)] ring-2 ring-[var(--accent)]'
-          : 'flex h-full flex-col rounded-3xl border border-transparent bg-[var(--tc-surface)] p-5 shadow-[var(--tc-shadow)] transition-all duration-200 hover:-translate-y-0.5 hover:border-[var(--accent)]/30 motion-reduce:transition-none motion-reduce:hover:translate-y-0'
+          ? 'flex h-full flex-col rounded-3xl bg-[var(--tc-surface)] p-5 shadow-[var(--tc-shadow)] ring-2 ring-[var(--accent)] transition-all duration-[var(--dur-fast)] [transition-timing-function:var(--ease-ui)]'
+          : 'flex h-full flex-col rounded-3xl border border-transparent bg-[var(--tc-surface)] p-5 shadow-[var(--tc-shadow)] transition-all duration-[var(--dur-fast)] [transition-timing-function:var(--ease-ui)] hover:-translate-y-0.5 hover:border-[var(--accent)]/30 motion-reduce:transition-none motion-reduce:hover:translate-y-0'
       }
     >
       <button

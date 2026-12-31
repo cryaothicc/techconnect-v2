@@ -1,5 +1,6 @@
 import type {
   AdminAnalytics,
+  AdminSessionHistoryRow,
   SafetyNotice,
   SafetyRepository,
 } from '@techconnect/application';
@@ -14,7 +15,7 @@ import {
   type TipMethodData,
   type TipStatus,
 } from '@techconnect/domain';
-import { and, desc, eq, gt, isNull, lte, or, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, isNull, lte, or, sql } from 'drizzle-orm';
 import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import * as s from './db/schema';
 import { lockUserPair } from './pair-lock';
@@ -746,6 +747,77 @@ export class DrizzleSafetyRepository implements SafetyRepository {
       activeStrikes: activeStrikes[0]?.c ?? 0,
       recordedTips: recordedTips[0]?.c ?? 0,
     };
+  }
+
+  async listSessionHistory(): Promise<AdminSessionHistoryRow[]> {
+    const rows = await this.db
+      .select({
+        id: s.tutoringSessions.id,
+        topicTitle: s.tutoringSessions.topicTitle,
+        subjectName: s.subjects.name,
+        tutorId: s.tutoringSessions.tutorId,
+        learnerId: s.tutoringSessions.learnerId,
+        mode: s.tutoringSessions.mode,
+        status: s.tutoringSessions.status,
+        startsAt: s.tutoringSessions.scheduledStart,
+        endsAt: s.tutoringSessions.scheduledEnd,
+      })
+      .from(s.tutoringSessions)
+      .innerJoin(s.subjects, eq(s.subjects.id, s.tutoringSessions.subjectId))
+      .orderBy(desc(s.tutoringSessions.scheduledStart))
+      .limit(50);
+
+    if (rows.length === 0) return [];
+
+    const userIds = Array.from(
+      new Set(rows.flatMap((r) => [r.tutorId, r.learnerId])),
+    );
+    const sessionIds = rows.map((r) => r.id);
+
+    const [profileRows, reportRows] = await Promise.all([
+      this.db
+        .select({
+          userId: s.profiles.userId,
+          displayName: s.profiles.displayName,
+        })
+        .from(s.profiles)
+        .where(inArray(s.profiles.userId, userIds)),
+      this.db
+        .select({
+          targetId: s.contentReports.targetId,
+          count: sql<number>`count(*)::int`,
+        })
+        .from(s.contentReports)
+        .where(
+          and(
+            eq(s.contentReports.targetType, 'tutoring_session'),
+            inArray(s.contentReports.targetId, sessionIds),
+          ),
+        )
+        .groupBy(s.contentReports.targetId),
+    ]);
+
+    const nameByUser = new Map(
+      profileRows.map((p) => [p.userId, p.displayName]),
+    );
+    const reportsBySession = new Map(
+      reportRows.map((r) => [r.targetId, r.count]),
+    );
+
+    return rows.map((r) => ({
+      id: r.id,
+      topicTitle: r.topicTitle,
+      subjectName: r.subjectName,
+      tutorId: r.tutorId,
+      tutorDisplayName: nameByUser.get(r.tutorId) ?? r.tutorId,
+      learnerId: r.learnerId,
+      learnerDisplayName: nameByUser.get(r.learnerId) ?? r.learnerId,
+      mode: r.mode,
+      status: r.status,
+      startsAt: r.startsAt,
+      endsAt: r.endsAt,
+      reportCount: reportsBySession.get(r.id) ?? 0,
+    }));
   }
 
   async notify(notice: SafetyNotice) {

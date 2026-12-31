@@ -112,3 +112,18 @@ export type AdminAnalyticsSummary = {
   activeStrikes: number;
   recordedTips: number;
 };
+
+export type AdminSessionHistoryItem = {
+  id: string;
+  topicTitle: string;
+  subjectName: string;
+  tutorId: string;
+  tutorDisplayName: string;
+  learnerId: string;
+  learnerDisplayName: string;
+  mode: 'scheduled' | 'instant';
+  status: string;
+  startsAt: string;
+  endsAt: string;
+  reportCount: number;
+};

@@ -7,10 +7,11 @@ import type {
   ReviewSummary,
   VerificationSummary,
 } from '@techconnect/contracts';
-import { type FormEvent, useEffect, useState } from 'react';
+import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { AppShell } from '../components/app-shell';
 import { BrandMark } from '../components/ui/brand-mark';
 import { Button } from '../components/ui/button';
+import { useToast } from '../components/ui/toast';
 import { api } from '../lib/api';
 import { authClient } from '../lib/auth';
 
@@ -29,10 +30,12 @@ function formData(event: FormEvent<HTMLFormElement>) {
 }
 
 function IdentityPage() {
+  const toast = useToast();
+  const toastRef = useRef(toast);
+  toastRef.current = toast;
   const session = authClient.useSession();
   const [email, setEmail] = useState('');
   const [sent, setSent] = useState(false);
-  const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
   const [revision, refresh] = useState(0);
   const [me, setMe] = useState<IdentityMe | null>(null);
@@ -77,7 +80,9 @@ function IdentityPage() {
         }
       } catch {
         if (active)
-          setNotice('Identity information is unavailable. Please try again.');
+          toastRef.current.error(
+            'Identity information is unavailable. Please try again.',
+          );
       }
     }
     void load();
@@ -88,13 +93,12 @@ function IdentityPage() {
 
   async function run(action: () => Promise<void>, message = 'Saved.') {
     setBusy(true);
-    setNotice('');
     try {
       await action();
-      setNotice(message);
+      toast.success(message);
       refresh((n) => n + 1);
     } catch {
-      setNotice(
+      toast.error(
         'The request could not be completed. Check your details and try again.',
       );
     } finally {
@@ -213,7 +217,7 @@ function IdentityPage() {
   }
 
   return (
-    <AppShell isTutor={me?.roles.includes('tutor')}>
+    <AppShell roles={me?.roles}>
       <div className="mx-auto w-full max-w-4xl space-y-6">
         <header className="flex items-center gap-3.5">
           <BrandMark className="h-9 w-9" />
@@ -227,14 +231,6 @@ function IdentityPage() {
             </p>
           </div>
         </header>
-        {notice && (
-          <p
-            role="status"
-            className="rounded-2xl bg-[var(--tc-surface)] px-4 py-3 text-xs font-medium text-[var(--tc-ink)] shadow-[var(--tc-shadow)]"
-          >
-            {notice}
-          </p>
-        )}
         {session.isPending ? (
           <p className="text-sm text-[var(--tc-muted)]">Loading session...</p>
         ) : !userId ? (

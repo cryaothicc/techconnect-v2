@@ -1,19 +1,22 @@
 import {
   ArrowUpRightIcon,
-  BellIcon,
   CalendarBlankIcon,
+  ClipboardTextIcon,
   ImageIcon,
+  QrCodeIcon,
 } from '@phosphor-icons/react';
 import { createFileRoute, Link } from '@tanstack/react-router';
 import type {
   Booking,
   IdentityMe,
-  Notice,
+  SentTipItem,
   Subject,
 } from '@techconnect/contracts';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AppShell } from '../components/app-shell';
 import { Button } from '../components/ui/button';
+import { EmptyState } from '../components/ui/empty-state';
+import { useToast } from '../components/ui/toast';
 import { api } from '../lib/api';
 import { authClient } from '../lib/auth';
 import {
@@ -27,45 +30,55 @@ export const Route = createFileRoute('/bookings')({ component: BookingsPage });
 
 type BookingTab = 'upcoming' | 'past' | 'cancelled';
 
-function bookingTabForStatus(status: Booking['status']): BookingTab {
-  if (status === 'completed') return 'past';
-  if (status === 'cancelled' || status === 'no_show' || status === 'dropped') {
+function isPastOrEnded(booking: Booking) {
+  if (booking.status === 'completed') return true;
+  if (['cancelled', 'no_show', 'dropped'].includes(booking.status)) return true;
+  return new Date(booking.endsAt).getTime() <= Date.now();
+}
+
+function bookingTabForStatus(booking: Booking): BookingTab {
+  if (
+    booking.status === 'cancelled' ||
+    booking.status === 'no_show' ||
+    booking.status === 'dropped'
+  ) {
     return 'cancelled';
   }
+  if (booking.status === 'completed' || isPastOrEnded(booking)) return 'past';
   return 'upcoming';
 }
 
-function statusIndicator(status: Booking['status']) {
-  if (status === 'in_progress') {
+function statusIndicator(booking: Booking) {
+  if (booking.status === 'in_progress' && !isPastOrEnded(booking)) {
     return {
       label: 'Live',
       dot: 'bg-[#16A34A] dark:bg-[#4ADE80]',
       pulse: true,
     };
   }
-  if (status === 'confirmed') {
+  if (booking.status === 'confirmed' && !isPastOrEnded(booking)) {
     return {
       label: 'Confirmed',
       dot: 'bg-[#16A34A] dark:bg-[#4ADE80]',
       pulse: false,
     };
   }
-  if (status === 'requested') {
+  if (booking.status === 'requested' && !isPastOrEnded(booking)) {
     return {
       label: 'Scheduled',
       dot: 'bg-[var(--accent)]',
       pulse: false,
     };
   }
-  if (status === 'completed') {
+  if (booking.status === 'completed' || isPastOrEnded(booking)) {
     return {
-      label: 'Completed',
+      label: booking.status === 'completed' ? 'Completed' : 'Ended',
       dot: 'bg-[var(--accent)]',
       pulse: false,
     };
   }
   return {
-    label: status === 'no_show' ? 'No show' : 'Cancelled',
+    label: booking.status === 'no_show' ? 'No show' : 'Cancelled',
     dot: 'bg-[#D97706] dark:bg-[#FBBF24]',
     pulse: false,
   };
@@ -75,18 +88,20 @@ function BookingsPage() {
   const session = authClient.useSession();
   const userId = session.data?.user.id;
   const [bookings, setBookings] = useState<Booking[]>([]);
-  const [notices, setNotices] = useState<Notice[]>([]);
+  const [sentTips, setSentTips] = useState<SentTipItem[]>([]);
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [me, setMe] = useState<IdentityMe | null>(null);
   const [tab, setTab] = useState<BookingTab>('upcoming');
   const [revision, setRevision] = useState(0);
-  const [message, setMessage] = useState('');
+  const toast = useToast();
+  const toastRef = useRef(toast);
+  toastRef.current = toast;
   const loadKey = userId ? `${userId}:${revision}` : null;
 
   useEffect(() => {
     if (!loadKey) {
       setBookings([]);
-      setNotices([]);
+      setSentTips([]);
       setSubjects([]);
       setMe(null);
       return;
@@ -94,23 +109,30 @@ function BookingsPage() {
     let active = true;
     Promise.all([
       api.api.marketplace.bookings.$get().then((r) => read<Booking[]>(r)),
-      api.api.marketplace.notifications.$get().then((r) => read<Notice[]>(r)),
       api.api.identity.me.$get().then((r) => read<IdentityMe>(r)),
       api.api.marketplace.subjects
         .$get()
         .then((r) => read<Subject[]>(r))
         .catch(() => [] as Subject[]),
+      api.api.safety.tips.sent
+        .$get()
+        .then((r) => read<SentTipItem[]>(r))
+        .catch(() => [] as SentTipItem[]),
     ])
-      .then(([b, n, p, s]) => {
+      .then(([b, p, s, tips]) => {
         if (active) {
           setBookings(b);
-          setNotices(n);
           setMe(p);
           setSubjects(Array.isArray(s) ? s : []);
+          setSentTips(Array.isArray(tips) ? tips : []);
         }
       })
       .catch(() => {
-        if (active) setMessage('Could not load bookings.');
+        if (active) {
+          toastRef.current.error(
+            'Could not load bookings. Refresh the page or check your connection.',
+          );
+        }
       });
     return () => {
       active = false;
@@ -121,9 +143,9 @@ function BookingsPage() {
     try {
       await fn();
       setRevision((n) => n + 1);
-      setMessage('Updated.');
+      toast.success('Updated.');
     } catch {
-      setMessage('Request could not be completed.');
+      toast.error('Request could not be completed.');
     }
   }
 
@@ -135,25 +157,25 @@ function BookingsPage() {
         }),
       );
       if (result.url) window.open(result.url, '_blank', 'noopener,noreferrer');
-      else setMessage('No screenshot attached.');
+      else toast.info('No screenshot attached.');
     } catch {
-      setMessage('Screenshot unavailable.');
+      toast.warning('Screenshot unavailable.');
     }
   }
 
   const subjectById = new Map(subjects.map((s) => [s.id, s.name]));
+  const tippedSessionIds = new Set(
+    sentTips.map((t) => t.sessionId).filter((id): id is string => Boolean(id)),
+  );
   const counts = {
-    upcoming: bookings.filter(
-      (b) => bookingTabForStatus(b.status) === 'upcoming',
-    ).length,
-    past: bookings.filter((b) => bookingTabForStatus(b.status) === 'past')
+    upcoming: bookings.filter((b) => bookingTabForStatus(b) === 'upcoming')
       .length,
-    cancelled: bookings.filter(
-      (b) => bookingTabForStatus(b.status) === 'cancelled',
-    ).length,
+    past: bookings.filter((b) => bookingTabForStatus(b) === 'past').length,
+    cancelled: bookings.filter((b) => bookingTabForStatus(b) === 'cancelled')
+      .length,
   };
   const visibleBookings = bookings.filter(
-    (b) => bookingTabForStatus(b.status) === tab,
+    (b) => bookingTabForStatus(b) === tab,
   );
 
   const tabs: { id: BookingTab; label: string; count: number }[] = [
@@ -163,15 +185,15 @@ function BookingsPage() {
   ];
 
   return (
-    <AppShell isTutor={me?.roles.includes('tutor')}>
+    <AppShell roles={me?.roles}>
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-[var(--tc-ink)] sm:text-3xl">
             My bookings
           </h1>
           <p className="mt-1 text-sm text-[var(--tc-muted)]">
-            Manage upcoming peer sessions, open live classrooms, and review past
-            bookings.
+            Join live classrooms for active sessions or review read-only
+            summaries once a session ends.
           </p>
         </div>
         <Link
@@ -216,8 +238,8 @@ function BookingsPage() {
                     onClick={() => setTab(item.id)}
                     className={
                       active
-                        ? 'inline-flex items-center gap-2 rounded-full bg-[#18181B] px-4 py-1.5 text-xs font-semibold text-white dark:bg-[#F4F4F5] dark:text-[#18181B]'
-                        : 'inline-flex items-center gap-2 rounded-full px-4 py-1.5 text-xs font-medium text-[var(--tc-muted)] transition-colors hover:bg-[var(--tc-subtle)] hover:text-[var(--tc-ink)]'
+                        ? 'inline-flex items-center gap-2 rounded-full bg-[#18181B] px-4 py-1.5 text-xs font-semibold text-white transition-all duration-[var(--dur-fast)] [transition-timing-function:var(--ease-ui)] dark:bg-[#F4F4F5] dark:text-[#18181B]'
+                        : 'inline-flex items-center gap-2 rounded-full px-4 py-1.5 text-xs font-medium text-[var(--tc-muted)] transition-all duration-[var(--dur-fast)] [transition-timing-function:var(--ease-ui)] hover:bg-[var(--tc-subtle)] hover:text-[var(--tc-ink)]'
                     }
                   >
                     <span>{item.label}</span>
@@ -238,19 +260,22 @@ function BookingsPage() {
 
           {visibleBookings.length > 0 ? (
             <section
+              key={tab}
               aria-label="Bookings list"
-              className="grid gap-5 md:grid-cols-2"
+              className="tc-panel-enter grid gap-5 md:grid-cols-2"
             >
               {visibleBookings.map((b) => {
                 const trackName = subjectById.get(b.subjectId) ?? 'CIT Track';
-                const status = statusIndicator(b.status);
-                const canOpenClassroom = [
-                  'confirmed',
-                  'in_progress',
-                  'completed',
-                ].includes(b.status);
-                const isActiveSession =
-                  b.status === 'confirmed' || b.status === 'in_progress';
+                const status = statusIndicator(b);
+                const ended = isPastOrEnded(b);
+                const isLiveClassroom =
+                  (b.status === 'confirmed' || b.status === 'in_progress') &&
+                  !ended;
+                const canOpenSummary = b.status === 'completed' || ended;
+                const canPromptTip =
+                  b.status === 'completed' &&
+                  b.learnerId === userId &&
+                  !tippedSessionIds.has(b.id);
 
                 return (
                   <article
@@ -310,15 +335,11 @@ function BookingsPage() {
                     </div>
 
                     <div className="mt-auto flex flex-wrap items-center gap-2 pt-4">
-                      {canOpenClassroom && (
+                      {isLiveClassroom && (
                         <Link
                           to="/classroom/$sessionId"
                           params={{ sessionId: b.id }}
-                          className={
-                            isActiveSession
-                              ? 'inline-flex h-9 items-center gap-1.5 rounded-full bg-[var(--accent)] px-4 text-xs font-semibold text-white transition-colors hover:bg-[var(--accent-hover)]'
-                              : 'inline-flex h-9 items-center gap-1.5 rounded-full border border-[var(--tc-border)] bg-[var(--tc-surface)] px-4 text-xs font-medium text-[var(--tc-ink)] transition-colors hover:border-[var(--accent)]/50 hover:bg-[var(--accent-soft)] hover:text-[var(--accent-ink)]'
-                          }
+                          className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[var(--accent)] px-4 text-xs font-semibold text-white transition-colors hover:bg-[var(--accent-hover)]"
                         >
                           <span>Open classroom</span>
                           <ArrowUpRightIcon
@@ -327,6 +348,24 @@ function BookingsPage() {
                           />
                         </Link>
                       )}
+
+                      {!isLiveClassroom &&
+                        canOpenSummary &&
+                        !['cancelled', 'no_show', 'dropped'].includes(
+                          b.status,
+                        ) && (
+                          <Link
+                            to="/classroom/$sessionId"
+                            params={{ sessionId: b.id }}
+                            className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[var(--tc-border)] bg-[var(--tc-surface)] px-4 text-xs font-medium text-[var(--tc-ink)] transition-colors hover:border-[var(--accent)]/50 hover:bg-[var(--accent-soft)] hover:text-[var(--accent-ink)]"
+                          >
+                            <ClipboardTextIcon
+                              className="h-3.5 w-3.5"
+                              weight="regular"
+                            />
+                            <span>Session summary</span>
+                          </Link>
+                        )}
 
                       {bookingActions(b, userId).map((action) => (
                         <Button
@@ -352,13 +391,17 @@ function BookingsPage() {
                         </Button>
                       ))}
 
-                      {b.status === 'completed' && b.learnerId === userId && (
+                      {canPromptTip && (
                         <Link
                           to="/support"
-                          search={{ tutorId: b.tutorId }}
-                          className="inline-flex h-9 items-center rounded-full border border-[var(--tc-border)] bg-[var(--tc-surface)] px-3.5 text-xs font-medium text-[var(--tc-ink)] transition-colors hover:border-[var(--accent)]/50 hover:bg-[var(--accent-soft)] hover:text-[var(--accent-ink)]"
+                          search={{ tutorId: b.tutorId, sessionId: b.id }}
+                          className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[var(--tc-border)] bg-[var(--tc-surface)] px-3.5 text-xs font-medium text-[var(--tc-ink)] transition-colors hover:border-[var(--accent)]/50 hover:bg-[var(--accent-soft)] hover:text-[var(--accent-ink)]"
                         >
-                          Tip tutor
+                          <QrCodeIcon
+                            className="h-3.5 w-3.5"
+                            weight="regular"
+                          />
+                          <span>Tip tutor</span>
                         </Link>
                       )}
 
@@ -377,17 +420,19 @@ function BookingsPage() {
               })}
             </section>
           ) : (
-            <div className="rounded-3xl border border-dashed border-[var(--tc-dashed)] bg-[var(--tc-surface)]/75 p-8 text-center">
-              <p className="text-sm font-semibold text-[var(--tc-ink)]">
-                {bookings.length === 0
-                  ? 'No bookings yet.'
-                  : `No ${tab} sessions.`}
-              </p>
-              <p className="mt-1 text-xs text-[var(--tc-muted)]">
-                Browse verified peer tutors to book an Instant or scheduled
-                session.
-              </p>
-              <div className="mt-4">
+            <EmptyState
+              icon={CalendarBlankIcon}
+              title={
+                bookings.length === 0 ? 'No bookings yet' : `No ${tab} sessions`
+              }
+              description={
+                tab === 'upcoming'
+                  ? 'Pick a CIT track and schedule a 1-on-1 peer session when you are ready.'
+                  : tab === 'past'
+                    ? 'Completed sessions and their read-only logs, shared files, and ratings appear here.'
+                    : 'Cancelled or missed bookings appear here for reference.'
+              }
+              action={
                 <Link
                   to="/tutors"
                   className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[var(--accent)] px-4 text-xs font-semibold text-white transition-colors hover:bg-[var(--accent-hover)]"
@@ -395,79 +440,10 @@ function BookingsPage() {
                   <span>Find a Tutor</span>
                   <ArrowUpRightIcon className="h-3.5 w-3.5" weight="bold" />
                 </Link>
-              </div>
-            </div>
+              }
+            />
           )}
-
-          <section className="space-y-3 pt-2">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="text-lg font-semibold text-[var(--tc-ink)]">
-                Notifications
-              </h2>
-              <span className="tc-meta-mono text-xs text-[var(--tc-faint)]">
-                {notices.filter((n) => !n.readAt).length} unread
-              </span>
-            </div>
-
-            {notices.length > 0 ? (
-              <div className="grid gap-3">
-                {notices.map((n) => (
-                  <article
-                    key={n.id}
-                    className="flex flex-wrap items-center justify-between gap-3 rounded-3xl bg-[var(--tc-surface)] p-4 shadow-[var(--tc-shadow)]"
-                  >
-                    <div className="flex min-w-0 items-center gap-3">
-                      <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[var(--tc-subtle)] text-[var(--tc-muted)]">
-                        <BellIcon className="h-4 w-4" weight="regular" />
-                      </span>
-                      <div className="min-w-0">
-                        <p className="flex items-center gap-2 text-sm font-semibold text-[var(--tc-ink)]">
-                          {!n.readAt && (
-                            <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--accent)]" />
-                          )}
-                          <span className="truncate">{n.title}</span>
-                        </p>
-                        <p className="text-xs text-[var(--tc-muted)]">
-                          {n.message}
-                        </p>
-                      </div>
-                    </div>
-                    {!n.readAt && (
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        onClick={() =>
-                          void run(async () =>
-                            read(
-                              await api.api.marketplace.notifications[
-                                ':id'
-                              ].read.$put({
-                                param: { id: n.id },
-                              }),
-                            ),
-                          )
-                        }
-                      >
-                        Mark read
-                      </Button>
-                    )}
-                  </article>
-                ))}
-              </div>
-            ) : (
-              <div className="rounded-3xl border border-dashed border-[var(--tc-dashed)] bg-[var(--tc-surface)]/75 p-5 text-xs text-[var(--tc-muted)]">
-                No notifications right now.
-              </div>
-            )}
-          </section>
         </>
-      )}
-
-      {message && (
-        <p role="status" className="text-xs font-medium text-[var(--tc-muted)]">
-          {message}
-        </p>
       )}
     </AppShell>
   );

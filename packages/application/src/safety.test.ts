@@ -123,6 +123,7 @@ function setup(options?: { blocked?: boolean }) {
       activeStrikes: strikes.length,
       recordedTips: tips.size,
     }),
+    listSessionHistory: async () => [],
     notify: async (n: unknown) => {
       calls.push(`notify:${JSON.stringify(n)}`);
     },

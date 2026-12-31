@@ -1,7 +1,15 @@
 import { ChatCircleDotsIcon } from '@phosphor-icons/react';
 import { Link } from '@tanstack/react-router';
-import type { StudyPostItem } from '@techconnect/contracts';
+import type {
+  IdentityMe,
+  IdentityRole,
+  StudyPostItem,
+} from '@techconnect/contracts';
+import { useEffect, useState } from 'react';
 import { initials } from '../../lib/marketplace-ui';
+import { PROFILE_PREFS_EVENT, readProfilePrefs } from '../../lib/profile-prefs';
+import { EditProfileModal } from '../edit-profile-modal';
+import { RoleBadge, resolvePrimaryRole } from '../ui/role-badge';
 
 const weeklyBars = [
   { day: 'Sun', pct: 28, hrs: '1.2h', peak: false },
@@ -14,47 +22,87 @@ const weeklyBars = [
 ] as const;
 
 export function HomeRail({
+  me,
   displayName,
   program,
   yearLevel,
+  roles = [],
   signedIn,
   recentPosts,
+  onProfileSaved,
 }: {
+  me: IdentityMe | null;
   displayName: string;
   program: string;
   yearLevel: string;
+  roles?: readonly IdentityRole[];
   signedIn: boolean;
   recentPosts: StudyPostItem[];
+  onProfileSaved?: () => void;
 }) {
+  const [editOpen, setEditOpen] = useState(false);
+  const [prefsTick, setPrefsTick] = useState(0);
+
+  useEffect(() => {
+    const onUpdated = () => setPrefsTick((n) => n + 1);
+    window.addEventListener(PROFILE_PREFS_EVENT, onUpdated);
+    return () => window.removeEventListener(PROFILE_PREFS_EVENT, onUpdated);
+  }, []);
+
+  void prefsTick;
+  const prefs = readProfilePrefs(me?.userId);
   const monogram = initials(displayName || 'CIT');
+  const primaryRole = resolvePrimaryRole(roles);
 
   return (
     <aside className="flex flex-col gap-6">
       <section className="rounded-3xl bg-[var(--tc-surface)] p-5 shadow-[var(--tc-shadow)]">
         <div className="flex items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-3.5">
-            <div
-              aria-hidden="true"
-              className="grid h-12 w-12 shrink-0 place-items-center rounded-[14px] border border-[var(--tc-border)] bg-[var(--tc-subtle)] text-base font-bold text-[var(--tc-ink)]"
-            >
-              {monogram}
-            </div>
+            {prefs.avatarDataUrl ? (
+              <img
+                src={prefs.avatarDataUrl}
+                alt={displayName}
+                className="h-12 w-12 shrink-0 rounded-[14px] border border-[var(--tc-border)] object-cover"
+              />
+            ) : (
+              <div
+                aria-hidden="true"
+                className="grid h-12 w-12 shrink-0 place-items-center rounded-[14px] border border-[var(--tc-border)] bg-[var(--tc-subtle)] text-base font-bold text-[var(--tc-ink)]"
+              >
+                {monogram}
+              </div>
+            )}
             <div className="min-w-0">
-              <h2 className="truncate text-base font-semibold text-[var(--tc-ink)]">
-                {displayName}
-              </h2>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <h2 className="truncate text-[15px] font-semibold text-[var(--tc-ink)]">
+                  {displayName}
+                </h2>
+                {signedIn && <RoleBadge accountRole={primaryRole} />}
+              </div>
               <p className="truncate text-xs text-[var(--tc-muted)]">
+                {prefs.username ? `@${prefs.username} · ` : ''}
                 {program} · Year {yearLevel}
               </p>
             </div>
           </div>
 
-          <Link
-            to="/identity"
-            className="inline-flex h-8 shrink-0 items-center justify-center rounded-full bg-[var(--tc-subtle)] px-3.5 text-xs font-semibold text-[var(--tc-ink)] transition-colors hover:bg-[var(--accent-soft)] hover:text-[var(--accent-ink)]"
-          >
-            {signedIn ? 'Edit Profile' : 'Sign in'}
-          </Link>
+          {signedIn ? (
+            <button
+              type="button"
+              onClick={() => setEditOpen(true)}
+              className="inline-flex h-8 shrink-0 items-center justify-center rounded-full bg-[var(--tc-subtle)] px-3 text-xs font-semibold text-[var(--tc-ink)] transition-colors hover:bg-[var(--accent-soft)] hover:text-[var(--accent-ink)]"
+            >
+              Edit Profile
+            </button>
+          ) : (
+            <Link
+              to="/identity"
+              className="inline-flex h-8 shrink-0 items-center justify-center rounded-full bg-[var(--tc-subtle)] px-3.5 text-xs font-semibold text-[var(--tc-ink)] transition-colors hover:bg-[var(--accent-soft)] hover:text-[var(--accent-ink)]"
+            >
+              Sign in
+            </Link>
+          )}
         </div>
       </section>
 
@@ -156,6 +204,14 @@ export function HomeRail({
           )}
         </div>
       </section>
+
+      <EditProfileModal
+        open={editOpen}
+        onClose={() => setEditOpen(false)}
+        me={me}
+        fallbackName={displayName}
+        onSaved={onProfileSaved}
+      />
     </aside>
   );
 }

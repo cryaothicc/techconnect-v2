@@ -69,6 +69,11 @@ function setup(options?: { forbidden?: boolean }) {
           recordedTips: 2,
         };
       },
+      listSessionHistory: async (actor: { roles: string[] }) => {
+        if (!actor.roles.includes('admin'))
+          throw new IdentityError('forbidden', 'Access denied');
+        return [];
+      },
       createReport: async () => ({
         id: reportId,
         status: 'open',

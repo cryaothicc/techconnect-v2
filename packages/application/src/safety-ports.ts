@@ -57,6 +57,21 @@ export type AdminAnalytics = {
   recordedTips: number;
 };
 
+export type AdminSessionHistoryRow = {
+  id: string;
+  topicTitle: string;
+  subjectName: string;
+  tutorId: string;
+  tutorDisplayName: string;
+  learnerId: string;
+  learnerDisplayName: string;
+  mode: 'scheduled' | 'instant';
+  status: string;
+  startsAt: Date;
+  endsAt: Date;
+  reportCount: number;
+};
+
 export type SafetyNotice = {
   recipientId: string;
   type: 'tip_recorded' | 'certificate_issued' | 'moderation_notice';
@@ -141,6 +156,7 @@ export interface SafetyRepository {
     userId: string,
   ): Promise<(ModerationStrikeData & { createdAt: Date })[]>;
   getAdminAnalytics(): Promise<AdminAnalytics>;
+  listSessionHistory(): Promise<AdminSessionHistoryRow[]>;
 
   notify(notice: SafetyNotice): Promise<void>;
   audit(

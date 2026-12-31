@@ -1,4 +1,5 @@
 import {
+  ArrowUpRightIcon,
   CarIcon,
   CheckSquareOffsetIcon,
   CodeIcon,
@@ -80,38 +81,37 @@ export function TrackExplorer({
         </span>
       </div>
 
-      <div className="relative mt-4">
-        <div className="tc-scroll-strip flex items-center gap-2.5 overflow-x-auto pb-1 pr-8">
-          {items.map((track) => (
-            <Link
-              key={track.slug}
-              to="/tutors"
-              search={track.id ? { subjectId: track.id } : {}}
-              className="group inline-flex shrink-0 items-center gap-2.5 rounded-full border border-[var(--tc-border)]/80 bg-[var(--tc-subtle)]/75 py-1.5 pl-1.5 pr-4 transition-all duration-150 hover:-translate-y-0.5 hover:border-[var(--accent)]/40 hover:bg-[var(--tc-subtle)] motion-reduce:transition-none motion-reduce:hover:translate-y-0"
-            >
+      <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
+        {items.map((track) => (
+          <Link
+            key={track.slug}
+            to="/tutors"
+            search={track.id ? { subjectId: track.id } : {}}
+            className="group flex min-w-0 items-center justify-between gap-2.5 rounded-2xl border border-[var(--tc-border)]/70 bg-[var(--tc-subtle)]/70 p-2.5 transition-all duration-[220ms] [transition-timing-function:cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-0.5 hover:border-[var(--accent)]/40 hover:bg-[var(--tc-subtle)] motion-reduce:transition-none motion-reduce:hover:translate-y-0"
+          >
+            <div className="flex min-w-0 items-center gap-2.5">
               <TactileIcon
                 icon={track.Icon}
                 accent="neutral"
                 size="sm"
-                shape="orb"
                 interactive
                 className="text-[var(--accent-ink)]"
               />
-              <span className="whitespace-nowrap text-xs font-semibold text-[var(--tc-ink)]">
-                {track.name}
-              </span>
-              {track.count > 0 && (
-                <span className="tc-meta-mono rounded-full bg-[var(--tc-surface)] px-2 py-0.5 text-[11px] font-medium text-[var(--tc-muted)]">
-                  {track.count}
-                </span>
-              )}
-            </Link>
-          ))}
-        </div>
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-y-0 right-0 w-10 bg-gradient-to-l from-[var(--tc-surface)] to-transparent"
-        />
+              <div className="min-w-0">
+                <p className="truncate text-xs font-semibold text-[var(--tc-ink)]">
+                  {track.name}
+                </p>
+                <p className="tc-meta-mono text-[11px] text-[var(--tc-muted)]">
+                  {track.count > 0 ? `${track.count} active` : 'Open directory'}
+                </p>
+              </div>
+            </div>
+            <ArrowUpRightIcon
+              className="h-3.5 w-3.5 shrink-0 text-[var(--tc-faint)] transition-transform duration-[220ms] [transition-timing-function:cubic-bezier(0.22,1,0.36,1)] group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-[var(--accent-ink)] motion-reduce:transition-none"
+              weight="regular"
+            />
+          </Link>
+        ))}
       </div>
     </section>
   );

@@ -144,6 +144,177 @@ const previewTutorSeed = [
   },
 ] as const;
 
+type PreviewRole = 'learner' | 'tutor' | 'admin';
+
+const previewAccounts: Record<
+  PreviewRole,
+  {
+    userId: string;
+    roles: PreviewRole[];
+    email: string;
+    displayName: string;
+    program: string;
+    yearLevel: '1' | '2' | '3' | '4' | 'alumni';
+    bio: string;
+  }
+> = {
+  learner: {
+    userId: 'viewer',
+    roles: ['learner'],
+    email: 'learner@techconnect.test',
+    displayName: 'Viewer',
+    program: 'SLSU CIT',
+    yearLevel: '2',
+    bio: 'Computer Engineering sophomore reviewing C pointers and embedded labs.',
+  },
+  tutor: {
+    userId: 'tutor',
+    roles: ['learner', 'tutor'],
+    email: 'tutor@techconnect.test',
+    displayName: 'Ada Tutor',
+    program: 'SLSU CIT',
+    yearLevel: '3',
+    bio: 'Verified peer tutor for Programming, Software Development, and Circuit Design.',
+  },
+  admin: {
+    userId: 'admin',
+    roles: ['learner', 'admin'],
+    email: 'admin@techconnect.test',
+    displayName: 'Campus Admin',
+    program: 'SLSU CIT',
+    yearLevel: '4',
+    bio: 'Safety coordinator and academic commons moderator.',
+  },
+};
+
+const completedPreviewId = '33333333-3333-4333-8333-333333333333';
+
+function parsePreviewRole(headers: Headers): PreviewRole {
+  const cookie = headers.get('cookie') ?? '';
+  const match = /(?:^|;\s*)tc_preview_role=(learner|tutor|admin)\b/.exec(
+    cookie,
+  );
+  return (match?.[1] as PreviewRole | undefined) ?? 'learner';
+}
+
+function getActiveAccount(headers: Headers) {
+  return previewAccounts[parsePreviewRole(headers)];
+}
+
+const previewProfileOverrides = new Map<
+  string,
+  {
+    displayName: string;
+    program: string;
+    yearLevel: '1' | '2' | '3' | '4' | 'alumni';
+    bio: string | null;
+  }
+>();
+
+const previewNotifications = [
+  {
+    id: '44444444-4444-4444-8444-444444444001',
+    type: 'booking_request',
+    title: 'Upcoming session starts soon',
+    message:
+      'Embedded Systems Lab Review classroom is live with Excalidraw & audio.',
+    relatedEntityId: '11111111-1111-4111-8111-111111111111',
+    readAt: null as string | null,
+    createdAt: '2026-12-31T02:15:00.000Z',
+  },
+  {
+    id: '44444444-4444-4444-8444-444444444002',
+    type: 'commons_reply',
+    title: 'Ada Tutor replied to your thread',
+    message:
+      'Accepted answer on Pointer arithmetic vs array indexing in C lab 3?',
+    relatedEntityId: 'preview-post-1',
+    readAt: null as string | null,
+    createdAt: '2026-12-30T11:30:00.000Z',
+  },
+  {
+    id: '44444444-4444-4444-8444-444444444003',
+    type: 'session_reminder',
+    title: 'Session summary ready',
+    message:
+      'C Pointers & Dynamic Memory Tracing finished — rate or tip your tutor.',
+    relatedEntityId: completedPreviewId,
+    readAt: '2026-12-29T09:00:00.000Z' as string | null,
+    createdAt: '2026-12-29T08:00:00.000Z',
+  },
+];
+
+const previewAdminReports = [
+  {
+    id: '99999999-9999-4999-8999-999999999001',
+    reporterId: 'preview-carlo',
+    targetType: 'study_post',
+    targetId: 'preview-post-flagged-1',
+    category: 'off_platform_solicitation',
+    details: 'Post includes an unallowlisted external chat invite link.',
+    evidenceSnapshot: {
+      targetType: 'study_post',
+      body: 'Message me on t.me/fast_homework for answers',
+      offPlatformWarnings: ['t.me'],
+    },
+    status: 'open' as 'open' | 'reviewing' | 'actioned' | 'dismissed',
+    reviewedBy: null as string | null,
+    reviewedAt: null as string | null,
+    resolutionNote: null as string | null,
+    createdAt: '2026-12-30T14:00:00.000Z',
+  },
+];
+
+const previewPendingResources = [
+  {
+    id: '77777777-7777-4777-8777-777777777001',
+    subjectId: '',
+    subjectName: 'Circuit Design',
+    uploaderId: 'preview-bianca',
+    uploaderDisplayName: 'Bianca Santos',
+    title: 'KiCad 8 Footprint Verification Checklist',
+    description: 'Pre-fabrication DRC and silkscreen clearance checklist.',
+    originalFilename: 'kicad-footprint-checklist.pdf',
+    mimeType: 'application/pdf',
+    sizeBytes: 142000,
+    moderationStatus: 'pending' as string,
+  },
+];
+
+const previewFlaggedCommons = [
+  {
+    id: '88888888-8888-4888-8888-888888888001',
+    targetType: 'post' as const,
+    authorDisplayName: 'Anonymous Peer',
+    title: 'Need urgent help with thesis group',
+    body: 'DM me via chat.example.org/group for paid assistance.',
+    moderationStatus: 'flagged',
+  },
+];
+
+const previewSessionLogs = new Map<
+  string,
+  {
+    authorId: string;
+    topicsCovered: string;
+    accomplishments: string | null;
+    homework: string | null;
+    nextSteps: string | null;
+  }[]
+>();
+const previewSessionReviews = new Map<
+  string,
+  {
+    id: string;
+    reviewerId: string;
+    revieweeId: string;
+    rating: number;
+    comment: string | null;
+    tags: string[];
+  }[]
+>([[completedPreviewId, []]]);
+
+let pendingOtpRole: PreviewRole = 'learner';
 const actor = { userId: 'viewer', roles: ['learner'], emailVerified: true };
 const runtime = {
   marketplace,
@@ -156,27 +327,136 @@ const runtime = {
     privacyUrl: 'https://example.test/privacy',
     termsUrl: 'https://example.test/terms',
   },
-  sessionActor: async () => actor,
-  service: { ownProfile: async () => null },
-  authHandler: async () =>
-    Response.json({
+  sessionActor: async (headers: Headers) => {
+    const acct = getActiveAccount(headers);
+    return {
+      userId: acct.userId,
+      roles: acct.roles,
+      emailVerified: true,
+    };
+  },
+  service: {
+    ownProfile: async (current: { userId: string }) => {
+      const override = previewProfileOverrides.get(current.userId);
+      if (override) return { userId: current.userId, ...override };
+      const acct = Object.values(previewAccounts).find(
+        (a) => a.userId === current.userId,
+      );
+      return acct
+        ? {
+            userId: acct.userId,
+            displayName: acct.displayName,
+            program: acct.program,
+            yearLevel: acct.yearLevel,
+            bio: acct.bio,
+          }
+        : null;
+    },
+    updateProfile: async (
+      current: { userId: string },
+      targetId: string,
+      input: {
+        displayName: string;
+        program: string;
+        yearLevel: '1' | '2' | '3' | '4' | 'alumni';
+        bio: string | null;
+      },
+    ) => {
+      if (current.userId !== targetId) throw new Error('Forbidden');
+      const next = { userId: targetId, ...input };
+      previewProfileOverrides.set(targetId, input);
+      return next;
+    },
+  },
+  authHandler: async (request: Request) => {
+    const reqUrl = new URL(request.url);
+    if (
+      request.method === 'POST' &&
+      reqUrl.pathname.endsWith('/email-otp/send-verification-otp')
+    ) {
+      const body = (await request.json().catch(() => ({}))) as {
+        email?: string;
+      };
+      const email = (body.email ?? '').trim().toLowerCase();
+      if (email === 'tutor@techconnect.test') pendingOtpRole = 'tutor';
+      else if (email === 'admin@techconnect.test') pendingOtpRole = 'admin';
+      else pendingOtpRole = 'learner';
+      return Response.json({ status: true });
+    }
+    if (
+      request.method === 'POST' &&
+      reqUrl.pathname.endsWith('/sign-in/email-otp')
+    ) {
+      const body = (await request.json().catch(() => ({}))) as {
+        email?: string;
+      };
+      const email = (body.email ?? '').trim().toLowerCase();
+      const role: PreviewRole =
+        email === 'tutor@techconnect.test'
+          ? 'tutor'
+          : email === 'admin@techconnect.test'
+            ? 'admin'
+            : email === 'learner@techconnect.test'
+              ? 'learner'
+              : pendingOtpRole;
+      const acct = previewAccounts[role];
+      return new Response(
+        JSON.stringify({
+          session: {
+            id: `test-session-${role}`,
+            userId: acct.userId,
+            expiresAt: '2099-01-01T00:00:00Z',
+            createdAt: '2026-01-01T00:00:00Z',
+            updatedAt: '2026-01-01T00:00:00Z',
+            token: `test-${role}`,
+          },
+          user: {
+            id: acct.userId,
+            name: acct.displayName,
+            email: acct.email,
+            emailVerified: true,
+            createdAt: '2026-01-01T00:00:00Z',
+            updatedAt: '2026-01-01T00:00:00Z',
+          },
+        }),
+        {
+          headers: {
+            'Content-Type': 'application/json',
+            'Set-Cookie': `tc_preview_role=${role}; Path=/; SameSite=Lax`,
+          },
+        },
+      );
+    }
+    if (request.method === 'POST' && reqUrl.pathname.endsWith('/sign-out')) {
+      return new Response(JSON.stringify({ success: true }), {
+        headers: {
+          'Content-Type': 'application/json',
+          'Set-Cookie': 'tc_preview_role=learner; Path=/; SameSite=Lax',
+        },
+      });
+    }
+    const acct = getActiveAccount(request.headers);
+    const profileOverride = previewProfileOverrides.get(acct.userId);
+    const displayName = profileOverride?.displayName ?? acct.displayName;
+    return Response.json({
       session: {
-        id: 'test-session',
-        userId: 'viewer',
+        id: `test-session-${acct.userId}`,
+        userId: acct.userId,
         expiresAt: '2099-01-01T00:00:00Z',
         createdAt: '2026-01-01T00:00:00Z',
         updatedAt: '2026-01-01T00:00:00Z',
-        token: 'test',
+        token: `test-${acct.userId}`,
       },
       user: {
-        id: 'viewer',
-        name: 'Viewer',
-        email: 'viewer@example.test',
+        id: acct.userId,
+        name: displayName,
+        email: acct.email,
         emailVerified: true,
         createdAt: '2026-01-01T00:00:00Z',
         updatedAt: '2026-01-01T00:00:00Z',
       },
-    }),
+    });
+  },
 } as unknown as IdentityHttpRuntime;
 
 const app = createApp(() => runtime);
@@ -324,6 +604,307 @@ Bun.serve({
   port: apiPort,
   fetch: async (request) => {
     const url = new URL(request.url);
+    const activeRole = parsePreviewRole(request.headers);
+    const activeAccount = getActiveAccount(request.headers);
+
+    if (previewFixtures && url.pathname === '/api/preview/role') {
+      if (request.method === 'GET') {
+        return Response.json({
+          available: true,
+          role: activeRole,
+          accounts: Object.entries(previewAccounts).map(([role, acct]) => ({
+            role,
+            email: acct.email,
+            displayName: acct.displayName,
+            roles: acct.roles,
+          })),
+        });
+      }
+      if (request.method === 'POST') {
+        const body = (await request.json().catch(() => ({}))) as {
+          role?: string;
+        };
+        const nextRole: PreviewRole =
+          body.role === 'tutor' || body.role === 'admin'
+            ? body.role
+            : 'learner';
+        return new Response(
+          JSON.stringify({ available: true, role: nextRole }),
+          {
+            headers: {
+              'Content-Type': 'application/json',
+              'Set-Cookie': `tc_preview_role=${nextRole}; Path=/; SameSite=Lax`,
+            },
+          },
+        );
+      }
+    }
+
+    if (
+      previewFixtures &&
+      request.method === 'GET' &&
+      url.pathname === '/api/marketplace/notifications'
+    ) {
+      return Response.json(previewNotifications);
+    }
+
+    if (
+      previewFixtures &&
+      request.method === 'PUT' &&
+      url.pathname.startsWith('/api/marketplace/notifications/') &&
+      url.pathname.endsWith('/read')
+    ) {
+      const id = url.pathname.split('/')[4];
+      const match = previewNotifications.find((n) => n.id === id);
+      if (match) match.readAt = new Date().toISOString();
+      return Response.json({ ok: true });
+    }
+
+    if (
+      previewFixtures &&
+      url.pathname.startsWith(`/api/classroom/${completedPreviewId}`)
+    ) {
+      const subPath = url.pathname.slice(
+        `/api/classroom/${completedPreviewId}`.length,
+      );
+      if (subPath === '' && request.method === 'GET') {
+        return Response.json({
+          id: completedPreviewId,
+          learnerId: 'viewer',
+          tutorId: 'tutor',
+          status: 'completed',
+          allowObservers: false,
+          startsAt: '2026-12-20T06:00:00.000Z',
+          endsAt: '2026-12-20T07:00:00.000Z',
+          completedAt: '2026-12-20T07:00:00.000Z',
+          serverNow: new Date().toISOString(),
+          role: activeAccount.userId === 'tutor' ? 'tutor' : 'learner',
+          canWriteMessages: false,
+          canWriteWhiteboard: false,
+          canJoinVideo: false,
+        });
+      }
+      if (subPath === '/messages' && request.method === 'GET') {
+        return Response.json([
+          {
+            id: 'msg-completed-1',
+            senderId: 'viewer',
+            body: 'Thanks for walking through valgrind memory leak checks!',
+            createdAt: '2026-12-20T06:45:00.000Z',
+          },
+          {
+            id: 'msg-completed-2',
+            senderId: 'tutor',
+            body: 'Anytime! Remember to match every malloc with free before returning.',
+            createdAt: '2026-12-20T06:52:00.000Z',
+          },
+        ]);
+      }
+      if (subPath === '/whiteboard' && request.method === 'GET') {
+        return Response.json({ version: 2, elements: [], grid: false });
+      }
+      if (subPath === '/observers' && request.method === 'GET') {
+        return Response.json([]);
+      }
+      if (subPath === '/assets' && request.method === 'GET') {
+        return Response.json([
+          {
+            id: '33333333-3333-4333-8333-333333333101',
+            uploadedBy: 'tutor',
+            originalName: 'pointer-heap-diagram.pdf',
+            mimeType: 'application/pdf',
+            sizeBytes: 184320,
+          },
+        ]);
+      }
+      if (subPath === '/logs') {
+        if (request.method === 'GET') {
+          return Response.json(
+            previewSessionLogs.get(completedPreviewId) ?? [],
+          );
+        }
+        if (request.method === 'PUT') {
+          const body = (await request.json()) as {
+            topicsCovered: string;
+            accomplishments: string | null;
+            homework: string | null;
+            nextSteps: string | null;
+          };
+          const list = previewSessionLogs.get(completedPreviewId) ?? [];
+          const next = [
+            ...list.filter((l) => l.authorId !== activeAccount.userId),
+            { authorId: activeAccount.userId, ...body },
+          ];
+          previewSessionLogs.set(completedPreviewId, next);
+          return Response.json({ ok: true });
+        }
+      }
+      if (subPath === '/reviews') {
+        if (request.method === 'GET') {
+          return Response.json(
+            previewSessionReviews.get(completedPreviewId) ?? [],
+          );
+        }
+        if (request.method === 'POST') {
+          const body = (await request.json()) as {
+            rating: number;
+            comment: string | null;
+            tags: string[];
+          };
+          const list = previewSessionReviews.get(completedPreviewId) ?? [];
+          list.push({
+            id: crypto.randomUUID(),
+            reviewerId: activeAccount.userId,
+            revieweeId: activeAccount.userId === 'tutor' ? 'viewer' : 'tutor',
+            rating: body.rating,
+            comment: body.comment,
+            tags: body.tags,
+          });
+          previewSessionReviews.set(completedPreviewId, list);
+          return Response.json({ ok: true }, { status: 201 });
+        }
+      }
+    }
+
+    if (previewFixtures && activeRole === 'admin') {
+      if (
+        request.method === 'GET' &&
+        url.pathname === '/api/safety/admin/analytics'
+      ) {
+        return Response.json({
+          verifiedMembers: 28,
+          activeTutors: 10,
+          completedSessions: 24,
+          approvedResources: 6,
+          activeAnnouncements: 1,
+          openReports: previewAdminReports.filter((r) => r.status === 'open')
+            .length,
+          activeStrikes: 1,
+          recordedTips: 5,
+        });
+      }
+      if (
+        request.method === 'GET' &&
+        url.pathname === '/api/safety/admin/reports'
+      ) {
+        return Response.json(previewAdminReports);
+      }
+      if (
+        request.method === 'POST' &&
+        url.pathname.startsWith('/api/safety/admin/reports/') &&
+        url.pathname.endsWith('/resolve')
+      ) {
+        const id = url.pathname.split('/')[5];
+        const body = (await request.json()) as {
+          status: 'reviewing' | 'actioned' | 'dismissed';
+          resolutionNote: string | null;
+        };
+        const target = previewAdminReports.find((r) => r.id === id);
+        if (target) {
+          target.status = body.status;
+          target.resolutionNote = body.resolutionNote;
+          target.reviewedBy = activeAccount.userId;
+          target.reviewedAt = new Date().toISOString();
+        }
+        return Response.json({ id, status: body.status });
+      }
+      if (
+        request.method === 'GET' &&
+        url.pathname === '/api/safety/admin/sessions'
+      ) {
+        return Response.json([
+          {
+            id: '11111111-1111-4111-8111-111111111111',
+            topicTitle: 'Embedded Systems Lab Review',
+            subjectName: 'Programming',
+            tutorId: 'tutor',
+            tutorDisplayName: 'Ada Tutor',
+            learnerId: 'viewer',
+            learnerDisplayName: 'Viewer',
+            mode: 'scheduled',
+            status: 'in_progress',
+            startsAt: '2026-12-31T03:00:00.000Z',
+            endsAt: '2026-12-31T04:00:00.000Z',
+            reportCount: 0,
+          },
+          {
+            id: completedPreviewId,
+            topicTitle: 'C Pointers & Dynamic Memory Tracing',
+            subjectName: 'Programming',
+            tutorId: 'tutor',
+            tutorDisplayName: 'Ada Tutor',
+            learnerId: 'viewer',
+            learnerDisplayName: 'Viewer',
+            mode: 'scheduled',
+            status: 'completed',
+            startsAt: '2026-12-20T06:00:00.000Z',
+            endsAt: '2026-12-20T07:00:00.000Z',
+            reportCount: 0,
+          },
+          {
+            id: '33333333-3333-4333-8333-333333333334',
+            topicTitle: 'KiCad Schematic DRC Walkthrough',
+            subjectName: 'Circuit Design',
+            tutorId: 'preview-bianca',
+            tutorDisplayName: 'Bianca Santos',
+            learnerId: 'preview-carlo',
+            learnerDisplayName: 'Carlo Mendoza',
+            mode: 'scheduled',
+            status: 'cancelled',
+            startsAt: '2026-12-22T02:00:00.000Z',
+            endsAt: '2026-12-22T03:00:00.000Z',
+            reportCount: 1,
+          },
+        ]);
+      }
+      if (
+        request.method === 'GET' &&
+        url.pathname === '/api/community/admin/resources'
+      ) {
+        return Response.json(
+          previewPendingResources.filter(
+            (r) => r.moderationStatus === 'pending',
+          ),
+        );
+      }
+      if (
+        request.method === 'POST' &&
+        url.pathname.startsWith('/api/community/admin/resources/') &&
+        url.pathname.endsWith('/review')
+      ) {
+        const id = url.pathname.split('/')[5];
+        const body = (await request.json()) as { decision: string };
+        const item = previewPendingResources.find((r) => r.id === id);
+        if (item) item.moderationStatus = body.decision;
+        return Response.json({ id, status: body.decision });
+      }
+      if (
+        request.method === 'GET' &&
+        url.pathname === '/api/community/admin/commons/flagged'
+      ) {
+        return Response.json(
+          previewFlaggedCommons.filter((c) => c.moderationStatus === 'flagged'),
+        );
+      }
+      if (
+        request.method === 'POST' &&
+        url.pathname.startsWith('/api/community/admin/commons/') &&
+        url.pathname.endsWith('/review')
+      ) {
+        const id = url.pathname.split('/')[5];
+        const body = (await request.json()) as { decision: string };
+        const item = previewFlaggedCommons.find((c) => c.id === id);
+        if (item) item.moderationStatus = body.decision;
+        return Response.json({ id, status: body.decision });
+      }
+      if (
+        request.method === 'GET' &&
+        url.pathname === '/api/identity/admin/verifications'
+      ) {
+        return Response.json([]);
+      }
+    }
+
     if (
       previewFixtures &&
       request.method === 'GET' &&
@@ -344,6 +925,56 @@ Bun.serve({
             }
           : b,
       );
+      if (activeRole === 'tutor') {
+        return Response.json([
+          ...mapped,
+          {
+            id: 'preview-tutor-req-1',
+            tutorId: 'tutor',
+            learnerId: 'viewer',
+            subjectId:
+              bySlug.get('programming')?.id ?? mapped[0]?.subjectId ?? '',
+            topicTitle: 'STM32 DMA Ring Buffer & UART Interrupts',
+            problemDescription:
+              'Need help debugging RX overrun flags during continuous serial reads.',
+            mode: 'scheduled',
+            startsAt: '2027-01-12T06:00:00.000Z',
+            endsAt: '2027-01-12T07:00:00.000Z',
+            honorAcceptedAt: '2026-12-29T08:00:00.000Z',
+            status: 'requested',
+          },
+          {
+            id: completedPreviewId,
+            tutorId: 'tutor',
+            learnerId: 'viewer',
+            subjectId:
+              bySlug.get('programming')?.id ?? mapped[0]?.subjectId ?? '',
+            topicTitle: 'C Pointers & Dynamic Memory Tracing',
+            problemDescription:
+              'Walked through heap allocation diagrams and valgrind leak checks.',
+            mode: 'scheduled',
+            startsAt: '2026-12-20T06:00:00.000Z',
+            endsAt: '2026-12-20T07:00:00.000Z',
+            honorAcceptedAt: '2026-12-19T08:00:00.000Z',
+            status: 'completed',
+          },
+          {
+            id: 'preview-tutor-done-2',
+            tutorId: 'tutor',
+            learnerId: 'preview-carlo',
+            subjectId:
+              bySlug.get('circuit-design')?.id ?? mapped[0]?.subjectId ?? '',
+            topicTitle: 'KiCad 4-Layer Ground Plane & Decoupling Layout',
+            problemDescription:
+              'Reviewed return paths and thermal relief pads before Gerber export.',
+            mode: 'scheduled',
+            startsAt: '2026-12-18T02:00:00.000Z',
+            endsAt: '2026-12-18T04:00:00.000Z',
+            honorAcceptedAt: '2026-12-17T08:00:00.000Z',
+            status: 'completed',
+          },
+        ]);
+      }
       return Response.json([
         ...mapped,
         {
@@ -364,7 +995,7 @@ Bun.serve({
           status: 'requested',
         },
         {
-          id: 'preview-booking-3',
+          id: completedPreviewId,
           tutorId: 'tutor',
           learnerId: 'viewer',
           subjectId:

@@ -15,12 +15,14 @@ import type {
   ResourceItem,
   Subject,
 } from '@techconnect/contracts';
-import { type FormEvent, useEffect, useState } from 'react';
+import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { AppShell } from '../components/app-shell';
 import { Button } from '../components/ui/button';
+import { EmptyState } from '../components/ui/empty-state';
 import { Modal } from '../components/ui/modal';
 import { SelectMenu } from '../components/ui/select-menu';
 import { TactileIcon } from '../components/ui/tactile-icon';
+import { useToast } from '../components/ui/toast';
 import { TrackFilterStrip } from '../components/ui/track-strip';
 import { api } from '../lib/api';
 import { authClient } from '../lib/auth';
@@ -53,6 +55,10 @@ function formatFileSize(bytes: number) {
 }
 
 function ResourcesPage() {
+  const toast = useToast();
+  const toastRef = useRef(toast);
+  toastRef.current = toast;
+
   const session = authClient.useSession();
   const userId = session.data?.user.id;
   const [me, setMe] = useState<IdentityMe | null>(null);
@@ -65,7 +71,6 @@ function ResourcesPage() {
   const [shareOpen, setShareOpen] = useState(false);
   const [previewItem, setPreviewItem] = useState<ResourceItem | null>(null);
   const [revision, setRevision] = useState(0);
-  const [notice, setNotice] = useState('');
 
   const loadKey = userId ? `${userId}:${subjectId}:${query}:${revision}` : null;
 
@@ -102,7 +107,7 @@ function ResourcesPage() {
         setResources(resourceList);
         setPending(queue);
       } catch {
-        if (active) setNotice('Could not load resources.');
+        if (active) toastRef.current.error('Could not load resources.');
       }
     }
     void load();
@@ -114,10 +119,10 @@ function ResourcesPage() {
   async function run(fn: () => Promise<void>, okMessage = 'Updated.') {
     try {
       await fn();
-      setNotice(okMessage);
+      toast.success(okMessage);
       setRevision((n) => n + 1);
     } catch {
-      setNotice('Request could not be completed.');
+      toast.error('Request could not be completed.');
     }
   }
 
@@ -160,14 +165,14 @@ function ResourcesPage() {
       );
       window.open(res.url, '_blank', 'noopener,noreferrer');
     } catch {
-      setNotice('Resource download unavailable.');
+      toast.warning('Resource download unavailable.');
     }
   }
 
   const PreviewIcon = previewItem ? pickResourceIcon(previewItem) : FilePdfIcon;
 
   return (
-    <AppShell isTutor={me?.roles.includes('tutor')}>
+    <AppShell roles={me?.roles}>
       <div className="space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
@@ -303,14 +308,40 @@ function ResourcesPage() {
                 ))}
               </div>
             ) : (
-              <div className="rounded-3xl border border-dashed border-[var(--tc-dashed)] bg-[var(--tc-surface)]/75 p-8 text-center">
-                <p className="text-sm font-semibold text-[var(--tc-ink)]">
-                  No approved resources match your filter.
-                </p>
-                <p className="mt-1 text-xs text-[var(--tc-muted)]">
-                  Try clearing your search or selecting All tracks.
-                </p>
-              </div>
+              <EmptyState
+                icon={BookOpenIcon}
+                title="No approved resources match your filter"
+                description="Reset your track or search query, or share a study guide for admin review."
+                action={
+                  <>
+                    {(subjectId || query) && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => {
+                          setSubjectId('');
+                          setQ('');
+                          setQuery('');
+                        }}
+                      >
+                        Reset filters
+                      </Button>
+                    )}
+                    <Button
+                      type="button"
+                      size="sm"
+                      onClick={() => setShareOpen(true)}
+                    >
+                      <UploadSimpleIcon
+                        className="h-3.5 w-3.5"
+                        weight="regular"
+                      />
+                      <span>Share resource</span>
+                    </Button>
+                  </>
+                }
+              />
             )}
           </section>
 
@@ -525,12 +556,6 @@ function ResourcesPage() {
           </label>
         </form>
       </Modal>
-
-      {notice && (
-        <p role="status" className="text-xs font-medium text-[var(--tc-muted)]">
-          {notice}
-        </p>
-      )}
     </AppShell>
   );
 }

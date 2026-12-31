@@ -656,4 +656,9 @@ export class SafetyService {
     authorize(actor, { roles: ['admin'] });
     return this.repo.getAdminAnalytics();
   }
+
+  async listSessionHistory(actor: Actor | null) {
+    authorize(actor, { roles: ['admin'] });
+    return this.repo.listSessionHistory();
+  }
 }

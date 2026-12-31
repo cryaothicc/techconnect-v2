@@ -235,19 +235,11 @@ test('completed classroom locks chat/whiteboard and saves session log and review
 
   await expect(page.getByRole('button', { name: 'Clear' })).toHaveCount(0);
 
-  const isMobile = (page.viewportSize()?.width ?? 1280) < 1024;
-  if (isMobile) {
-    await page.getByRole('button', { name: 'Chat' }).click();
-  }
   await expect(
     page.getByText(
       'Session chat is read-only (24h post-session lock active or observer mode).',
     ),
   ).toBeVisible();
-
-  await page
-    .getByRole('button', { name: isMobile ? 'Assets' : 'Session' })
-    .click();
 
   await page.getByLabel('Topics covered').fill('Linked lists');
   await page.getByRole('button', { name: 'Save session log' }).click();

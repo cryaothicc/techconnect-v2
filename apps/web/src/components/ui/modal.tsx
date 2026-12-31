@@ -51,14 +51,14 @@ export function Modal({
       <div
         aria-hidden="true"
         onClick={onClose}
-        className="fixed inset-0 bg-black/50 backdrop-blur-sm animate-in fade-in duration-150 motion-reduce:animate-none"
+        className="tc-backdrop-enter fixed inset-0 bg-black/50 backdrop-blur-sm"
       />
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
         className={cn(
-          'relative z-10 flex max-h-[85vh] w-full flex-col overflow-hidden rounded-3xl border border-[var(--tc-border)] bg-[var(--tc-surface)] shadow-2xl animate-in fade-in zoom-in-95 duration-150 motion-reduce:animate-none',
+          'tc-modal-enter relative z-10 flex max-h-[85vh] w-full flex-col overflow-hidden rounded-3xl border border-[var(--tc-border)] bg-[var(--tc-surface)] shadow-2xl',
           maxWidthClass,
         )}
       >
@@ -85,7 +85,7 @@ export function Modal({
             type="button"
             aria-label="Close modal"
             onClick={onClose}
-            className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[var(--tc-subtle)] text-[var(--tc-muted)] transition-colors hover:text-[var(--tc-ink)]"
+            className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[var(--tc-subtle)] text-[var(--tc-muted)] transition-colors duration-[var(--dur-fast)] [transition-timing-function:var(--ease-ui)] hover:text-[var(--tc-ink)]"
           >
             <XIcon className="h-4 w-4" weight="regular" />
           </button>

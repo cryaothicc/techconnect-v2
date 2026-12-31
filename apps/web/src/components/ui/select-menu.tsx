@@ -104,14 +104,14 @@ export function SelectMenu({
         aria-controls={listId}
         onClick={() => setOpen((v) => !v)}
         className={cn(
-          'flex h-10 w-full min-w-0 items-center justify-between gap-2 rounded-xl border border-[var(--tc-border)]/80 bg-[var(--tc-subtle)] pl-3.5 pr-3 text-left text-sm text-[var(--tc-ink)] transition-colors duration-150 hover:border-[var(--accent)]/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/40',
+          'flex h-10 w-full min-w-0 items-center justify-between gap-2 rounded-xl border border-[var(--tc-border)]/80 bg-[var(--tc-subtle)] pl-3.5 pr-3 text-left text-sm text-[var(--tc-ink)] transition-colors duration-[var(--dur-fast)] [transition-timing-function:var(--ease-ui)] hover:border-[var(--accent)]/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/40',
           triggerClassName,
         )}
       >
         <span className="truncate">{displayLabel}</span>
         <CaretDownIcon
           className={cn(
-            'h-3.5 w-3.5 shrink-0 text-[var(--tc-faint)] transition-transform duration-150',
+            'h-3.5 w-3.5 shrink-0 text-[var(--tc-faint)] transition-transform duration-[var(--dur-fast)] [transition-timing-function:var(--ease-ui)]',
             open ? 'rotate-180' : '',
           )}
           weight="bold"
@@ -122,7 +122,7 @@ export function SelectMenu({
         <div
           id={listId}
           role="listbox"
-          className="absolute left-0 top-full z-40 mt-1.5 max-h-60 w-full min-w-[180px] overflow-y-auto rounded-2xl border border-[var(--tc-border)] bg-[var(--tc-surface)] p-1.5 shadow-xl animate-in fade-in zoom-in-95 duration-100 motion-reduce:animate-none"
+          className="tc-dropdown-enter absolute left-0 top-full z-40 mt-1.5 max-h-60 w-full min-w-[180px] origin-top overflow-y-auto rounded-2xl border border-[var(--tc-border)] bg-[var(--tc-surface)] p-1.5 shadow-xl"
         >
           {options.map((opt) => {
             const selected = opt.value === currentValue;

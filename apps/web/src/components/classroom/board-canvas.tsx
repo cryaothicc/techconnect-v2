@@ -18,6 +18,7 @@ import {
 } from 'react';
 import { useTheme } from '../../lib/theme';
 import { Button } from '../ui/button';
+import { useToast } from '../ui/toast';
 
 type Scene = { elements: Record<string, unknown>[]; grid: boolean };
 type ExcalidrawComponent = ComponentType<{
@@ -59,6 +60,9 @@ export default function BoardCanvas({
   reloadRef?: MutableRefObject<(() => Promise<void>) | null>;
 }) {
   const { dark } = useTheme();
+  const toast = useToast();
+  const toastRef = useRef(toast);
+  toastRef.current = toast;
   const [ExcalidrawComp, setExcalidrawComp] =
     useState<ExcalidrawComponent | null>(null);
   const api = useRef<ExcalidrawImperativeAPI | null>(null);
@@ -73,28 +77,14 @@ export default function BoardCanvas({
   const saving = useRef(false);
   const mountedChanges = useRef(0);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [grid, setGrid] = useState(initial.grid);
   const [canUndo, setCanUndo] = useState(false);
   const [canRedo, setCanRedo] = useState(false);
-  const [notice, setNotice] = useState('');
+  const [savingLabel, setSavingLabel] = useState('');
   const saveRef = useRef(save);
   const loadRef = useRef(load);
   saveRef.current = save;
   loadRef.current = load;
-
-  function showNotice(text: string, autoHideMs?: number) {
-    if (noticeTimer.current) {
-      clearTimeout(noticeTimer.current);
-      noticeTimer.current = null;
-    }
-    setNotice(text);
-    if (autoHideMs) {
-      noticeTimer.current = setTimeout(() => {
-        setNotice('');
-      }, autoHideMs);
-    }
-  }
 
   function syncHistoryFlags() {
     setCanUndo(history.current.length > 0);
@@ -130,13 +120,16 @@ export default function BoardCanvas({
     try {
       version.current = await saveRef.current(snapshot, version.current);
       dirty.current = scene.current !== snapshot;
-      showNotice(
-        dirty.current ? 'Saving…' : 'Saved.',
-        dirty.current ? undefined : 2600,
-      );
-      if (dirty.current) timer.current = setTimeout(() => void flush(), 700);
+      if (dirty.current) {
+        setSavingLabel('Saving…');
+        timer.current = setTimeout(() => void flush(), 700);
+      } else {
+        setSavingLabel('');
+        toastRef.current.success('Saved.');
+      }
     } catch {
-      showNotice(
+      setSavingLabel('');
+      toastRef.current.error(
         'Save failed or another participant changed the board. Reload to resolve.',
       );
     } finally {
@@ -154,7 +147,7 @@ export default function BoardCanvas({
     }
     scene.current = next;
     dirty.current = true;
-    showNotice('Saving…');
+    setSavingLabel('Saving…');
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(() => void flush(), 700);
   }
@@ -192,9 +185,10 @@ export default function BoardCanvas({
       syncHistoryFlags();
       scene.current = { elements: board.elements, grid: board.grid };
       apply(scene.current);
-      showNotice('Reloaded.', 2400);
+      setSavingLabel('');
+      toastRef.current.success('Reloaded.');
     } catch {
-      showNotice('Could not reload.', 3600);
+      toastRef.current.error('Could not reload.');
     }
   }
 
@@ -208,7 +202,6 @@ export default function BoardCanvas({
   useEffect(
     () => () => {
       if (timer.current) clearTimeout(timer.current);
-      if (noticeTimer.current) clearTimeout(noticeTimer.current);
     },
     [],
   );
@@ -218,16 +211,11 @@ export default function BoardCanvas({
       className="tc-board-stage relative h-full w-full overflow-hidden p-2 sm:p-3"
       aria-label="Whiteboard"
     >
-      {notice ? (
-        <div
-          role="status"
-          className="pointer-events-none fixed bottom-20 left-4 z-40 inline-flex items-center gap-2 rounded-full border border-[var(--tc-border)] bg-[var(--tc-surface)]/95 px-3 py-1.5 text-xs font-medium text-[var(--tc-ink)] shadow-lg backdrop-blur-sm animate-in fade-in slide-in-from-bottom-1 duration-150 motion-reduce:animate-none lg:bottom-5"
-        >
+      {savingLabel && (
+        <div className="pointer-events-none fixed bottom-20 left-4 z-40 inline-flex items-center gap-2 rounded-full border border-[var(--tc-border)] bg-[var(--tc-surface)]/95 px-3 py-1.5 text-xs font-medium text-[var(--tc-ink)] shadow-lg backdrop-blur-sm lg:bottom-5">
           <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent)]" />
-          <span>{notice}</span>
+          <span>{savingLabel}</span>
         </div>
-      ) : (
-        <p role="status" className="sr-only" />
       )}
 
       <div className="h-full w-full overflow-hidden rounded-2xl border border-[var(--tc-border)] bg-[var(--tc-surface)] shadow-sm">

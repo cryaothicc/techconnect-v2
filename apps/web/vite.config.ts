@@ -40,6 +40,9 @@ function apiProxy(): Plugin {
 }
 export default defineConfig({
   plugins: [apiProxy(), tailwindcss(), tanstackStart(), viteReact(), nitro()],
+  ssr: {
+    noExternal: ['@phosphor-icons/react'],
+  },
   optimizeDeps: {
     include: [
       'better-auth/react',

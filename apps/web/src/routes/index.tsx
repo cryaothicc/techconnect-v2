@@ -1,32 +1,51 @@
 import {
   ArrowRightIcon,
   ArrowUpRightIcon,
+  BookOpenIcon,
   CalendarCheckIcon,
+  CertificateIcon,
   ClockIcon,
+  HourglassMediumIcon,
   MagnifyingGlassIcon,
+  MegaphoneIcon,
+  QrCodeIcon,
+  ShieldWarningIcon,
+  SlidersHorizontalIcon,
   UsersThreeIcon,
 } from '@phosphor-icons/react';
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router';
 import type {
+  AdminAnalyticsSummary,
+  AdminSessionHistoryItem,
+  Availability,
   Booking,
   IdentityMe,
+  PendingResource,
   StudyPostItem,
   Subject,
   TutorPage,
+  TutorSettings,
 } from '@techconnect/contracts';
-import { type FormEvent, useEffect, useState } from 'react';
+import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { AppShell } from '../components/app-shell';
 import { HomeRail } from '../components/home/home-rail';
 import { TrackExplorer } from '../components/home/track-explorer';
+import { resolvePrimaryRole } from '../components/ui/role-badge';
 import { TactileIcon } from '../components/ui/tactile-icon';
+import { useToast } from '../components/ui/toast';
 import { api } from '../lib/api';
 import { authClient } from '../lib/auth';
 import { read } from '../lib/marketplace-ui';
+import { PROFILE_PREFS_EVENT } from '../lib/profile-prefs';
 
 export const Route = createFileRoute('/')({ component: Home });
 
 function Home() {
   const navigate = useNavigate();
+  const toast = useToast();
+  const toastRef = useRef(toast);
+  toastRef.current = toast;
+
   const session = authClient.useSession();
   const userId = session.data?.user.id;
   const [me, setMe] = useState<IdentityMe | null>(null);
@@ -34,51 +53,157 @@ function Home() {
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [tutors, setTutors] = useState<TutorPage['items']>([]);
   const [posts, setPosts] = useState<StudyPostItem[]>([]);
+  const [tutorSettings, setTutorSettings] = useState<TutorSettings | null>(
+    null,
+  );
+  const [tutorAvailability, setTutorAvailability] =
+    useState<Availability | null>(null);
+  const [adminAnalytics, setAdminAnalytics] =
+    useState<AdminAnalyticsSummary | null>(null);
+  const [adminPendingCount, setAdminPendingCount] = useState(0);
+  const [adminSessionsToday, setAdminSessionsToday] = useState(0);
   const [searchText, setSearchText] = useState('');
+  const [rev, setRev] = useState(0);
 
   useEffect(() => {
-    if (!userId) {
+    const onUpdated = () => setRev((n) => n + 1);
+    window.addEventListener(PROFILE_PREFS_EVENT, onUpdated);
+    return () => window.removeEventListener(PROFILE_PREFS_EVENT, onUpdated);
+  }, []);
+
+  const homeLoadKey = userId ? `${userId}:${rev}` : null;
+
+  useEffect(() => {
+    if (!homeLoadKey || !userId) {
       setMe(null);
       setSubjects([]);
       setBookings([]);
       setTutors([]);
       setPosts([]);
+      setTutorSettings(null);
+      setTutorAvailability(null);
+      setAdminAnalytics(null);
+      setAdminPendingCount(0);
+      setAdminSessionsToday(0);
       return;
     }
     let active = true;
+    let failed = 0;
+
     Promise.all([
       api.api.identity.me
         .$get()
         .then((r) => read<IdentityMe>(r))
-        .catch(() => null),
+        .catch(() => {
+          failed += 1;
+          return null;
+        }),
       api.api.marketplace.subjects
         .$get()
         .then((r) => read<Subject[]>(r))
-        .catch(() => [] as Subject[]),
+        .catch(() => {
+          failed += 1;
+          return [] as Subject[];
+        }),
       api.api.marketplace.bookings
         .$get()
         .then((r) => read<Booking[]>(r))
-        .catch(() => [] as Booking[]),
+        .catch(() => {
+          failed += 1;
+          return [] as Booking[];
+        }),
       api.api.marketplace.tutors
         .$get({ query: { page: '1', favoritesOnly: 'false' } })
         .then((r) => read<TutorPage>(r))
-        .catch((): TutorPage => ({ items: [], page: 1, hasMore: false })),
+        .catch((): TutorPage => {
+          failed += 1;
+          return { items: [], page: 1, hasMore: false };
+        }),
       api.api.community.commons.posts
         .$get({ query: {} })
         .then((r) => read<StudyPostItem[]>(r))
-        .catch(() => [] as StudyPostItem[]),
-    ]).then(([person, subjectList, bookingList, tutorPage, postList]) => {
+        .catch(() => {
+          failed += 1;
+          return [] as StudyPostItem[];
+        }),
+    ]).then(async ([person, subjectList, bookingList, tutorPage, postList]) => {
       if (!active) return;
       setMe(person);
       setSubjects(Array.isArray(subjectList) ? subjectList : []);
       setBookings(Array.isArray(bookingList) ? bookingList : []);
       setTutors(Array.isArray(tutorPage?.items) ? tutorPage.items : []);
       setPosts(Array.isArray(postList) ? postList : []);
+
+      if (person?.roles.includes('tutor')) {
+        const [profile, avail] = await Promise.all([
+          api.api.marketplace['tutor-profile']
+            .$get()
+            .then((r) => read<TutorSettings | null>(r))
+            .catch(() => null),
+          api.api.marketplace.availability[':tutorId']
+            .$get({ param: { tutorId: userId } })
+            .then((r) => read<Availability>(r))
+            .catch(() => null),
+        ]);
+        if (active) {
+          setTutorSettings(profile);
+          setTutorAvailability(avail);
+        }
+      } else {
+        setTutorSettings(null);
+        setTutorAvailability(null);
+      }
+
+      if (person?.roles.includes('admin')) {
+        const [stats, pendingRes, sessionRows] = await Promise.all([
+          api.api.safety.admin.analytics
+            .$get()
+            .then((r) => read<AdminAnalyticsSummary>(r))
+            .catch(() => null),
+          api.api.community.admin.resources
+            .$get()
+            .then((r) => read<PendingResource[]>(r))
+            .catch(() => [] as PendingResource[]),
+          api.api.safety.admin.sessions
+            .$get()
+            .then((r) => read<AdminSessionHistoryItem[]>(r))
+            .catch(() => [] as AdminSessionHistoryItem[]),
+        ]);
+        if (active) {
+          setAdminAnalytics(stats);
+          setAdminPendingCount(
+            Array.isArray(pendingRes) ? pendingRes.length : 0,
+          );
+          const todayKey = new Intl.DateTimeFormat('en-CA', {
+            timeZone: 'Asia/Manila',
+          }).format(new Date());
+          const todayCount = (
+            Array.isArray(sessionRows) ? sessionRows : []
+          ).filter((row) => {
+            const rowDate = new Intl.DateTimeFormat('en-CA', {
+              timeZone: 'Asia/Manila',
+            }).format(new Date(row.startsAt));
+            return rowDate === todayKey || row.status === 'in_progress';
+          }).length;
+          setAdminSessionsToday(todayCount);
+        }
+      } else {
+        setAdminAnalytics(null);
+        setAdminPendingCount(0);
+        setAdminSessionsToday(0);
+      }
+
+      if (failed > 0) {
+        toastRef.current.warning(
+          'Some workspace data could not be loaded. Refresh to retry.',
+        );
+      }
     });
+
     return () => {
       active = false;
     };
-  }, [userId]);
+  }, [homeLoadKey, userId]);
 
   const subjectCounts: Record<string, number> = {};
   for (const tutor of tutors) {
@@ -92,14 +217,42 @@ function Home() {
   const program = me?.profile?.program ?? 'SLSU CIT';
   const yearLevel = me?.profile?.yearLevel ?? '2';
   const roles = me?.roles ?? [];
+  const primaryRole = resolvePrimaryRole(roles);
 
   const activeBooking = bookings.find(
-    (b) => b.status === 'in_progress' || b.status === 'confirmed',
+    (b) =>
+      (b.status === 'in_progress' || b.status === 'confirmed') &&
+      new Date(b.endsAt).getTime() > Date.now(),
   );
   const completedCount = bookings.filter(
     (b) => b.status === 'completed',
   ).length;
   const completedHours = Math.max(completedCount, activeBooking ? 4 : 0);
+
+  // Tutor metrics
+  const tutorPendingRequests = bookings.filter(
+    (b) => b.tutorId === userId && b.status === 'requested',
+  ).length;
+  const tutorUpcomingSessions = bookings.filter(
+    (b) =>
+      b.tutorId === userId &&
+      ['confirmed', 'in_progress'].includes(b.status) &&
+      new Date(b.endsAt).getTime() > Date.now(),
+  ).length;
+  const tutorHoursTaught = bookings
+    .filter((b) => b.tutorId === userId && b.status === 'completed')
+    .reduce((sum, b) => {
+      const mins = Math.max(
+        15,
+        Math.round(
+          (new Date(b.endsAt).getTime() - new Date(b.startsAt).getTime()) /
+            60000,
+        ),
+      );
+      return sum + mins / 60;
+    }, 0);
+  const activeDaysCount =
+    tutorAvailability?.weekly.filter((w) => w.active).length ?? 0;
 
   function onQuickSearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -111,184 +264,590 @@ function Home() {
   }
 
   return (
-    <AppShell isTutor={roles.includes('tutor')}>
+    <AppShell roles={roles}>
       <div className="grid grid-cols-1 items-stretch gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="flex min-w-0 flex-col gap-5">
-          <section>
-            <h1 className="text-2xl font-bold tracking-tight text-[var(--tc-ink)] sm:text-3xl">
-              Hey {displayName} — ready to study?
-            </h1>
-            <p className="mt-1 text-sm text-[var(--tc-muted)]">
-              Pick a CIT track or search verified peer tutors by topic.
-            </p>
-          </section>
+          {primaryRole === 'admin' ? (
+            <>
+              <section>
+                <h1 className="text-2xl font-bold tracking-tight text-[var(--tc-ink)] sm:text-3xl">
+                  Admin Overview
+                </h1>
+                <p className="mt-1 text-sm text-[var(--tc-muted)]">
+                  Platform moderation, resource approvals, and campus tutoring
+                  operations.
+                </p>
+              </section>
 
-          <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
-            <div className="grid shrink-0 grid-cols-3 gap-2 sm:flex sm:flex-wrap sm:items-center sm:gap-2.5">
-              <Link
-                to="/tutors"
-                className="group flex flex-col items-start gap-1.5 rounded-2xl bg-[var(--accent)] px-3 py-2.5 text-white shadow-sm transition-transform hover:-translate-y-0.5 motion-reduce:transition-none motion-reduce:hover:translate-y-0 sm:inline-flex sm:h-[52px] sm:flex-row sm:items-center sm:gap-2.5 sm:rounded-full sm:px-3.5 sm:py-0"
-              >
-                <TactileIcon
-                  icon={UsersThreeIcon}
-                  accent="glass"
-                  size="xs"
-                  shape="orb"
-                />
-                <div className="min-w-0 leading-tight sm:pr-0.5">
-                  <span className="block truncate text-[10px] font-medium text-blue-100 sm:text-[11px]">
-                    Active tutors
-                  </span>
-                  <span className="block whitespace-nowrap text-xs font-semibold sm:text-sm">
-                    <span className="tc-meta-mono">{tutors.length || 1}</span>{' '}
-                    ready
-                  </span>
-                </div>
-                <ArrowUpRightIcon
-                  className="hidden h-3.5 w-3.5 opacity-80 xl:block"
-                  weight="regular"
-                />
-              </Link>
-
-              <Link
-                to="/bookings"
-                className="group flex flex-col items-start gap-1.5 rounded-2xl bg-[var(--tc-surface)] px-3 py-2.5 shadow-[var(--tc-shadow)] transition-transform hover:-translate-y-0.5 motion-reduce:transition-none motion-reduce:hover:translate-y-0 sm:inline-flex sm:h-[52px] sm:flex-row sm:items-center sm:gap-2.5 sm:rounded-full sm:px-3.5 sm:py-0"
-              >
-                <TactileIcon
-                  icon={CalendarCheckIcon}
-                  accent="neutral"
-                  size="xs"
-                  shape="orb"
-                />
-                <div className="min-w-0 leading-tight sm:pr-0.5">
-                  <span className="block truncate text-[10px] font-medium text-[var(--tc-muted)] sm:text-[11px]">
-                    Sessions
-                  </span>
-                  <span className="block whitespace-nowrap text-xs font-semibold text-[var(--tc-ink)] sm:text-sm">
-                    <span className="tc-meta-mono">{bookings.length}</span>{' '}
-                    booked
-                  </span>
-                </div>
-                <ArrowUpRightIcon
-                  className="hidden h-3.5 w-3.5 text-[var(--tc-faint)] xl:block"
-                  weight="regular"
-                />
-              </Link>
-
-              <Link
-                to="/support"
-                className="group flex flex-col items-start gap-1.5 rounded-2xl bg-[var(--tc-surface)] px-3 py-2.5 shadow-[var(--tc-shadow)] transition-transform hover:-translate-y-0.5 motion-reduce:transition-none motion-reduce:hover:translate-y-0 sm:inline-flex sm:h-[52px] sm:flex-row sm:items-center sm:gap-2.5 sm:rounded-full sm:px-3.5 sm:py-0"
-              >
-                <TactileIcon
-                  icon={ClockIcon}
-                  accent="neutral"
-                  size="xs"
-                  shape="orb"
-                />
-                <div className="min-w-0 leading-tight sm:pr-0.5">
-                  <span className="block truncate text-[10px] font-medium text-[var(--tc-muted)] sm:text-[11px]">
-                    Study hours
-                  </span>
-                  <span className="block whitespace-nowrap text-xs font-semibold text-[var(--tc-ink)] sm:text-sm">
-                    <span className="tc-meta-mono">{completedHours}h</span>{' '}
-                    logged
-                  </span>
-                </div>
-                <ArrowUpRightIcon
-                  className="hidden h-3.5 w-3.5 text-[var(--tc-faint)] xl:block"
-                  weight="regular"
-                />
-              </Link>
-            </div>
-
-            <form
-              onSubmit={onQuickSearch}
-              className="flex h-[52px] w-full shrink-0 items-center gap-2 rounded-full bg-[var(--tc-surface)] pl-3.5 pr-2 shadow-[var(--tc-shadow)] sm:w-64 lg:ml-auto lg:w-72"
-            >
-              <MagnifyingGlassIcon
-                className="h-4 w-4 shrink-0 text-[var(--tc-faint)]"
-                weight="regular"
-              />
-              <input
-                value={searchText}
-                onChange={(e) => setSearchText(e.target.value)}
-                placeholder="Search topics..."
-                aria-label="Quick topic search"
-                className="min-w-0 flex-1 !bg-transparent px-1 py-1 text-sm focus-visible:!shadow-none"
-              />
-              <button
-                type="submit"
-                aria-label="Search topics"
-                className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[var(--accent)] text-white transition-colors hover:bg-[var(--accent-hover)]"
-              >
-                <ArrowRightIcon className="h-4 w-4" weight="bold" />
-              </button>
-            </form>
-          </div>
-
-          {activeBooking ? (
-            <div className="tc-live-glow-wrap">
-              <section className="tc-spotlight-banner tc-live-glow-inner flex flex-col justify-between gap-5 p-6 text-white sm:flex-row sm:items-center sm:p-7">
-                <div className="max-w-lg space-y-2">
-                  <div className="inline-flex items-center gap-2 text-xs font-medium text-blue-100">
-                    <span className="relative flex h-1.5 w-1.5">
-                      <span className="tc-pulse-dot absolute inline-flex h-full w-full rounded-full bg-[#4ADE80]" />
-                      <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-[#4ADE80]" />
+              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                <Link
+                  to="/safety"
+                  className="group flex flex-col justify-between gap-2 rounded-2xl bg-[var(--accent)] px-4 py-3 text-white shadow-sm transition-transform duration-[220ms] [transition-timing-function:cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-0.5 motion-reduce:transition-none"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <TactileIcon
+                      icon={ShieldWarningIcon}
+                      accent="glass"
+                      size="xs"
+                      shape="orb"
+                    />
+                    <ArrowUpRightIcon
+                      className="h-3.5 w-3.5 opacity-85"
+                      weight="regular"
+                    />
+                  </div>
+                  <div className="leading-tight">
+                    <span className="block text-[11px] font-medium text-blue-100">
+                      Open reports
                     </span>
-                    <span className="tc-meta-mono text-[11px] font-semibold tracking-wider text-white">
-                      LIVE
+                    <span className="tc-meta-mono text-base font-bold">
+                      {adminAnalytics?.openReports ?? 0}
                     </span>
                   </div>
-                  <h2 className="text-xl font-bold tracking-tight sm:text-2xl">
-                    {activeBooking.topicTitle}
-                  </h2>
-                  <p className="text-sm leading-relaxed text-blue-100">
-                    Your Excalidraw board, video room, and shared assets are
-                    ready.
-                  </p>
-                </div>
+                </Link>
 
                 <Link
-                  to="/classroom/$sessionId"
-                  params={{ sessionId: activeBooking.id }}
-                  className="inline-flex h-11 shrink-0 items-center gap-2 self-start rounded-full bg-white px-5 text-sm font-semibold text-[#1D43BC] shadow-sm transition-transform hover:-translate-y-0.5 motion-reduce:transition-none motion-reduce:hover:translate-y-0 sm:self-center"
+                  to="/resources"
+                  className="group flex flex-col justify-between gap-2 rounded-2xl bg-[var(--tc-surface)] px-4 py-3 shadow-[var(--tc-shadow)] transition-transform duration-[220ms] [transition-timing-function:cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-0.5 motion-reduce:transition-none"
                 >
-                  <span>Open Classroom</span>
-                  <ArrowUpRightIcon className="h-4 w-4" weight="bold" />
+                  <div className="flex items-center justify-between gap-2">
+                    <TactileIcon
+                      icon={BookOpenIcon}
+                      accent="neutral"
+                      size="xs"
+                      shape="orb"
+                    />
+                    <ArrowUpRightIcon
+                      className="h-3.5 w-3.5 text-[var(--tc-faint)]"
+                      weight="regular"
+                    />
+                  </div>
+                  <div className="leading-tight">
+                    <span className="block text-[11px] font-medium text-[var(--tc-muted)]">
+                      Pending resources
+                    </span>
+                    <span className="tc-meta-mono text-base font-bold text-[var(--tc-ink)]">
+                      {adminPendingCount}
+                    </span>
+                  </div>
                 </Link>
-              </section>
-            </div>
-          ) : (
-            <section className="flex flex-col justify-between gap-5 rounded-3xl border border-dashed border-[var(--tc-dashed)] bg-[var(--tc-surface)]/85 p-6 sm:flex-row sm:items-center sm:p-7">
-              <div className="max-w-lg space-y-2">
-                <h2 className="text-xl font-bold tracking-tight text-[var(--tc-ink)] sm:text-2xl">
-                  Get unstuck with a 1-on-1 CIT peer session
-                </h2>
-                <p className="text-sm leading-relaxed text-[var(--tc-muted)]">
-                  Start an Instant session now or book a time between 07:00 and
-                  22:00 Manila time.
-                </p>
+
+                <Link
+                  to="/tutors"
+                  className="group flex flex-col justify-between gap-2 rounded-2xl bg-[var(--tc-surface)] px-4 py-3 shadow-[var(--tc-shadow)] transition-transform duration-[220ms] [transition-timing-function:cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-0.5 motion-reduce:transition-none"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <TactileIcon
+                      icon={UsersThreeIcon}
+                      accent="neutral"
+                      size="xs"
+                      shape="orb"
+                    />
+                    <ArrowUpRightIcon
+                      className="h-3.5 w-3.5 text-[var(--tc-faint)]"
+                      weight="regular"
+                    />
+                  </div>
+                  <div className="leading-tight">
+                    <span className="block text-[11px] font-medium text-[var(--tc-muted)]">
+                      Active tutors
+                    </span>
+                    <span className="tc-meta-mono text-base font-bold text-[var(--tc-ink)]">
+                      {adminAnalytics?.activeTutors ?? tutors.length}
+                    </span>
+                  </div>
+                </Link>
+
+                <Link
+                  to="/safety"
+                  className="group flex flex-col justify-between gap-2 rounded-2xl bg-[var(--tc-surface)] px-4 py-3 shadow-[var(--tc-shadow)] transition-transform duration-[220ms] [transition-timing-function:cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-0.5 motion-reduce:transition-none"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <TactileIcon
+                      icon={CalendarCheckIcon}
+                      accent="neutral"
+                      size="xs"
+                      shape="orb"
+                    />
+                    <ArrowUpRightIcon
+                      className="h-3.5 w-3.5 text-[var(--tc-faint)]"
+                      weight="regular"
+                    />
+                  </div>
+                  <div className="leading-tight">
+                    <span className="block text-[11px] font-medium text-[var(--tc-muted)]">
+                      Sessions today
+                    </span>
+                    <span className="tc-meta-mono text-base font-bold text-[var(--tc-ink)]">
+                      {adminSessionsToday}
+                    </span>
+                  </div>
+                </Link>
               </div>
 
-              <Link
-                to="/tutors"
-                className="inline-flex h-11 shrink-0 items-center gap-2 self-start rounded-full bg-[var(--accent)] px-5 text-sm font-semibold text-white transition-transform hover:-translate-y-0.5 motion-reduce:transition-none motion-reduce:hover:translate-y-0 sm:self-center"
-              >
-                <span>Find a Tutor</span>
-                <ArrowUpRightIcon className="h-4 w-4" weight="bold" />
-              </Link>
-            </section>
+              <section className="space-y-4 rounded-3xl border border-[var(--accent)]/25 bg-[var(--tc-surface)] p-6 shadow-[var(--tc-shadow)]">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <p className="text-xs font-semibold text-[var(--accent-ink)]">
+                      Operations &amp; Safety
+                    </p>
+                    <h2 className="mt-0.5 text-xl font-bold tracking-tight text-[var(--tc-ink)]">
+                      Quick Moderation
+                    </h2>
+                    <p className="mt-1 text-sm text-[var(--tc-muted)]">
+                      Jump straight into open reports, pending study files, or
+                      pinned campus announcements.
+                    </p>
+                  </div>
+                  <Link
+                    to="/safety"
+                    className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full bg-[var(--accent)] px-4 text-xs font-semibold text-white transition-colors duration-[220ms] [transition-timing-function:cubic-bezier(0.22,1,0.36,1)] hover:bg-[var(--accent-hover)]"
+                  >
+                    <span>Open Safety Queue</span>
+                    <ArrowUpRightIcon className="h-3.5 w-3.5" weight="bold" />
+                  </Link>
+                </div>
+
+                <div className="grid gap-2.5 sm:grid-cols-3">
+                  <Link
+                    to="/safety"
+                    className="flex items-center justify-between rounded-2xl bg-[var(--tc-subtle)] px-4 py-3 text-xs font-semibold text-[var(--tc-ink)] transition-colors duration-[220ms] [transition-timing-function:cubic-bezier(0.22,1,0.36,1)] hover:bg-[var(--accent-soft)] hover:text-[var(--accent-ink)]"
+                  >
+                    <span className="flex items-center gap-2">
+                      <ShieldWarningIcon
+                        className="h-4 w-4 text-[var(--accent-ink)]"
+                        weight="regular"
+                      />
+                      <span>Review reports</span>
+                    </span>
+                    <span className="tc-meta-mono">
+                      {adminAnalytics?.openReports ?? 0}
+                    </span>
+                  </Link>
+
+                  <Link
+                    to="/resources"
+                    className="flex items-center justify-between rounded-2xl bg-[var(--tc-subtle)] px-4 py-3 text-xs font-semibold text-[var(--tc-ink)] transition-colors duration-[220ms] [transition-timing-function:cubic-bezier(0.22,1,0.36,1)] hover:bg-[var(--accent-soft)] hover:text-[var(--accent-ink)]"
+                  >
+                    <span className="flex items-center gap-2">
+                      <BookOpenIcon
+                        className="h-4 w-4 text-[var(--accent-ink)]"
+                        weight="regular"
+                      />
+                      <span>Approve resources</span>
+                    </span>
+                    <span className="tc-meta-mono">{adminPendingCount}</span>
+                  </Link>
+
+                  <Link
+                    to="/commons"
+                    search={{ compose: 'announcement' }}
+                    className="flex items-center justify-between rounded-2xl bg-[var(--tc-subtle)] px-4 py-3 text-xs font-semibold text-[var(--tc-ink)] transition-colors duration-[220ms] [transition-timing-function:cubic-bezier(0.22,1,0.36,1)] hover:bg-[var(--accent-soft)] hover:text-[var(--accent-ink)]"
+                  >
+                    <span className="flex items-center gap-2">
+                      <MegaphoneIcon
+                        className="h-4 w-4 text-[var(--accent-ink)]"
+                        weight="regular"
+                      />
+                      <span>Publish announcement</span>
+                    </span>
+                    <ArrowUpRightIcon className="h-3.5 w-3.5" weight="bold" />
+                  </Link>
+                </div>
+              </section>
+            </>
+          ) : primaryRole === 'tutor' ? (
+            <>
+              <section>
+                <h1 className="text-2xl font-bold tracking-tight text-[var(--tc-ink)] sm:text-3xl">
+                  Tutor Studio
+                </h1>
+                <p className="mt-1 text-sm text-[var(--tc-muted)]">
+                  Manage incoming booking requests, live sessions, and verified
+                  tutoring hours.
+                </p>
+              </section>
+
+              <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
+                <div className="grid shrink-0 grid-cols-3 gap-2 sm:flex sm:flex-wrap sm:items-center sm:gap-2.5">
+                  <Link
+                    to="/bookings"
+                    className="group flex flex-col items-start gap-1.5 rounded-2xl bg-[var(--accent)] px-3 py-2.5 text-white shadow-sm transition-transform duration-[220ms] [transition-timing-function:cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-0.5 motion-reduce:transition-none sm:inline-flex sm:h-[52px] sm:flex-row sm:items-center sm:gap-2.5 sm:rounded-full sm:px-3.5 sm:py-0"
+                  >
+                    <TactileIcon
+                      icon={HourglassMediumIcon}
+                      accent="glass"
+                      size="xs"
+                      shape="orb"
+                    />
+                    <div className="min-w-0 leading-tight sm:pr-0.5">
+                      <span className="block truncate text-[10px] font-medium text-blue-100 sm:text-[11px]">
+                        Pending requests
+                      </span>
+                      <span className="block whitespace-nowrap text-xs font-semibold sm:text-sm">
+                        <span className="tc-meta-mono">
+                          {tutorPendingRequests}
+                        </span>{' '}
+                        open
+                      </span>
+                    </div>
+                  </Link>
+
+                  <Link
+                    to="/bookings"
+                    className="group flex flex-col items-start gap-1.5 rounded-2xl bg-[var(--tc-surface)] px-3 py-2.5 shadow-[var(--tc-shadow)] transition-transform duration-[220ms] [transition-timing-function:cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-0.5 motion-reduce:transition-none sm:inline-flex sm:h-[52px] sm:flex-row sm:items-center sm:gap-2.5 sm:rounded-full sm:px-3.5 sm:py-0"
+                  >
+                    <TactileIcon
+                      icon={CalendarCheckIcon}
+                      accent="neutral"
+                      size="xs"
+                      shape="orb"
+                    />
+                    <div className="min-w-0 leading-tight sm:pr-0.5">
+                      <span className="block truncate text-[10px] font-medium text-[var(--tc-muted)] sm:text-[11px]">
+                        Upcoming sessions
+                      </span>
+                      <span className="block whitespace-nowrap text-xs font-semibold text-[var(--tc-ink)] sm:text-sm">
+                        <span className="tc-meta-mono">
+                          {tutorUpcomingSessions}
+                        </span>{' '}
+                        active
+                      </span>
+                    </div>
+                  </Link>
+
+                  <Link
+                    to="/availability"
+                    search={{ tab: 'certificates' }}
+                    className="group flex flex-col items-start gap-1.5 rounded-2xl bg-[var(--tc-surface)] px-3 py-2.5 shadow-[var(--tc-shadow)] transition-transform duration-[220ms] [transition-timing-function:cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-0.5 motion-reduce:transition-none sm:inline-flex sm:h-[52px] sm:flex-row sm:items-center sm:gap-2.5 sm:rounded-full sm:px-3.5 sm:py-0"
+                  >
+                    <TactileIcon
+                      icon={ClockIcon}
+                      accent="neutral"
+                      size="xs"
+                      shape="orb"
+                    />
+                    <div className="min-w-0 leading-tight sm:pr-0.5">
+                      <span className="block truncate text-[10px] font-medium text-[var(--tc-muted)] sm:text-[11px]">
+                        Hours taught
+                      </span>
+                      <span className="block whitespace-nowrap text-xs font-semibold text-[var(--tc-ink)] sm:text-sm">
+                        <span className="tc-meta-mono">
+                          {Math.max(1, Math.round(tutorHoursTaught))}h
+                        </span>{' '}
+                        logged
+                      </span>
+                    </div>
+                  </Link>
+                </div>
+
+                <form
+                  onSubmit={onQuickSearch}
+                  className="flex h-[52px] w-full shrink-0 items-center gap-2 rounded-full bg-[var(--tc-surface)] pl-3.5 pr-2 shadow-[var(--tc-shadow)] sm:w-64 lg:ml-auto lg:w-72"
+                >
+                  <MagnifyingGlassIcon
+                    className="h-4 w-4 shrink-0 text-[var(--tc-faint)]"
+                    weight="regular"
+                  />
+                  <input
+                    value={searchText}
+                    onChange={(e) => setSearchText(e.target.value)}
+                    placeholder="Search topics..."
+                    aria-label="Quick topic search"
+                    className="min-w-0 flex-1 !bg-transparent px-1 py-1 text-sm focus-visible:!shadow-none"
+                  />
+                  <button
+                    type="submit"
+                    aria-label="Search topics"
+                    className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[var(--accent)] text-white transition-colors duration-[220ms] [transition-timing-function:cubic-bezier(0.22,1,0.36,1)] hover:bg-[var(--accent-hover)]"
+                  >
+                    <ArrowRightIcon className="h-4 w-4" weight="bold" />
+                  </button>
+                </form>
+              </div>
+
+              <section className="space-y-4 rounded-3xl bg-[var(--tc-surface)] p-6 shadow-[var(--tc-shadow)]">
+                <div className="flex flex-wrap items-start justify-between gap-4">
+                  <div className="space-y-1">
+                    <div className="inline-flex items-center gap-2 text-xs font-semibold text-[var(--tc-muted)]">
+                      <span
+                        className={
+                          tutorSettings?.accepting !== false
+                            ? tutorSettings?.onlineForInstant
+                              ? 'h-2 w-2 rounded-full bg-[#16A34A] dark:bg-[#4ADE80]'
+                              : 'h-2 w-2 rounded-full bg-[var(--accent)]'
+                            : 'h-2 w-2 rounded-full bg-[#D97706] dark:bg-[#FBBF24]'
+                        }
+                      />
+                      <span>
+                        {tutorSettings?.accepting !== false
+                          ? tutorSettings?.onlineForInstant
+                            ? 'Available for Instant & Scheduled bookings'
+                            : 'Scheduled bookings open'
+                          : 'Bookings paused'}
+                      </span>
+                    </div>
+                    <h2 className="text-xl font-bold tracking-tight text-[var(--tc-ink)]">
+                      Availability status
+                    </h2>
+                    <p className="text-sm text-[var(--tc-muted)]">
+                      {activeDaysCount} of 7 Manila days active ·{' '}
+                      {tutorSettings?.headline ||
+                        'Configure your weekly hours and listing headline.'}
+                    </p>
+                  </div>
+
+                  {activeBooking ? (
+                    <Link
+                      to="/classroom/$sessionId"
+                      params={{ sessionId: activeBooking.id }}
+                      className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full bg-[var(--accent)] px-4 text-xs font-semibold text-white transition-colors duration-[220ms] [transition-timing-function:cubic-bezier(0.22,1,0.36,1)] hover:bg-[var(--accent-hover)]"
+                    >
+                      <span>Open Live Classroom</span>
+                      <ArrowUpRightIcon className="h-3.5 w-3.5" weight="bold" />
+                    </Link>
+                  ) : (
+                    <Link
+                      to="/availability"
+                      className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full bg-[var(--accent)] px-4 text-xs font-semibold text-white transition-colors duration-[220ms] [transition-timing-function:cubic-bezier(0.22,1,0.36,1)] hover:bg-[var(--accent-hover)]"
+                    >
+                      <span>Edit hours</span>
+                      <ArrowUpRightIcon className="h-3.5 w-3.5" weight="bold" />
+                    </Link>
+                  )}
+                </div>
+
+                <div className="grid gap-2.5 sm:grid-cols-3">
+                  <Link
+                    to="/availability"
+                    className="flex items-center justify-between rounded-2xl bg-[var(--tc-subtle)] px-4 py-3 text-xs font-semibold text-[var(--tc-ink)] transition-colors duration-[220ms] [transition-timing-function:cubic-bezier(0.22,1,0.36,1)] hover:bg-[var(--accent-soft)] hover:text-[var(--accent-ink)]"
+                  >
+                    <span className="flex items-center gap-2">
+                      <SlidersHorizontalIcon
+                        className="h-4 w-4 text-[var(--accent-ink)]"
+                        weight="regular"
+                      />
+                      <span>Weekly schedule</span>
+                    </span>
+                    <ArrowUpRightIcon className="h-3.5 w-3.5" weight="bold" />
+                  </Link>
+
+                  <Link
+                    to="/availability"
+                    search={{ tab: 'tips' }}
+                    className="flex items-center justify-between rounded-2xl bg-[var(--tc-subtle)] px-4 py-3 text-xs font-semibold text-[var(--tc-ink)] transition-colors duration-[220ms] [transition-timing-function:cubic-bezier(0.22,1,0.36,1)] hover:bg-[var(--accent-soft)] hover:text-[var(--accent-ink)]"
+                  >
+                    <span className="flex items-center gap-2">
+                      <QrCodeIcon
+                        className="h-4 w-4 text-[var(--accent-ink)]"
+                        weight="regular"
+                      />
+                      <span>Tips (QR Ph)</span>
+                    </span>
+                    <ArrowUpRightIcon className="h-3.5 w-3.5" weight="bold" />
+                  </Link>
+
+                  <Link
+                    to="/availability"
+                    search={{ tab: 'certificates' }}
+                    className="flex items-center justify-between rounded-2xl bg-[var(--tc-subtle)] px-4 py-3 text-xs font-semibold text-[var(--tc-ink)] transition-colors duration-[220ms] [transition-timing-function:cubic-bezier(0.22,1,0.36,1)] hover:bg-[var(--accent-soft)] hover:text-[var(--accent-ink)]"
+                  >
+                    <span className="flex items-center gap-2">
+                      <CertificateIcon
+                        className="h-4 w-4 text-[var(--accent-ink)]"
+                        weight="regular"
+                      />
+                      <span>Certificates</span>
+                    </span>
+                    <ArrowUpRightIcon className="h-3.5 w-3.5" weight="bold" />
+                  </Link>
+                </div>
+              </section>
+            </>
+          ) : (
+            <>
+              <section>
+                <h1 className="text-2xl font-bold tracking-tight text-[var(--tc-ink)] sm:text-3xl">
+                  Hey {displayName} — ready to study?
+                </h1>
+                <p className="mt-1 text-sm text-[var(--tc-muted)]">
+                  Pick a CIT track or search verified peer tutors by topic.
+                </p>
+              </section>
+
+              <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
+                <div className="grid shrink-0 grid-cols-3 gap-2 sm:flex sm:flex-wrap sm:items-center sm:gap-2.5">
+                  <Link
+                    to="/tutors"
+                    className="group flex flex-col items-start gap-1.5 rounded-2xl bg-[var(--accent)] px-3 py-2.5 text-white shadow-sm transition-transform duration-[220ms] [transition-timing-function:cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-0.5 motion-reduce:transition-none motion-reduce:hover:translate-y-0 sm:inline-flex sm:h-[52px] sm:flex-row sm:items-center sm:gap-2.5 sm:rounded-full sm:px-3.5 sm:py-0"
+                  >
+                    <TactileIcon
+                      icon={UsersThreeIcon}
+                      accent="glass"
+                      size="xs"
+                      shape="orb"
+                    />
+                    <div className="min-w-0 leading-tight sm:pr-0.5">
+                      <span className="block truncate text-[10px] font-medium text-blue-100 sm:text-[11px]">
+                        Active tutors
+                      </span>
+                      <span className="block whitespace-nowrap text-xs font-semibold sm:text-sm">
+                        <span className="tc-meta-mono">
+                          {tutors.length || 1}
+                        </span>{' '}
+                        ready
+                      </span>
+                    </div>
+                    <ArrowUpRightIcon
+                      className="hidden h-3.5 w-3.5 opacity-80 xl:block"
+                      weight="regular"
+                    />
+                  </Link>
+
+                  <Link
+                    to="/bookings"
+                    className="group flex flex-col items-start gap-1.5 rounded-2xl bg-[var(--tc-surface)] px-3 py-2.5 shadow-[var(--tc-shadow)] transition-transform duration-[220ms] [transition-timing-function:cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-0.5 motion-reduce:transition-none motion-reduce:hover:translate-y-0 sm:inline-flex sm:h-[52px] sm:flex-row sm:items-center sm:gap-2.5 sm:rounded-full sm:px-3.5 sm:py-0"
+                  >
+                    <TactileIcon
+                      icon={CalendarCheckIcon}
+                      accent="neutral"
+                      size="xs"
+                      shape="orb"
+                    />
+                    <div className="min-w-0 leading-tight sm:pr-0.5">
+                      <span className="block truncate text-[10px] font-medium text-[var(--tc-muted)] sm:text-[11px]">
+                        Sessions
+                      </span>
+                      <span className="block whitespace-nowrap text-xs font-semibold text-[var(--tc-ink)] sm:text-sm">
+                        <span className="tc-meta-mono">{bookings.length}</span>{' '}
+                        booked
+                      </span>
+                    </div>
+                    <ArrowUpRightIcon
+                      className="hidden h-3.5 w-3.5 text-[var(--tc-faint)] xl:block"
+                      weight="regular"
+                    />
+                  </Link>
+
+                  <Link
+                    to="/bookings"
+                    className="group flex flex-col items-start gap-1.5 rounded-2xl bg-[var(--tc-surface)] px-3 py-2.5 shadow-[var(--tc-shadow)] transition-transform duration-[220ms] [transition-timing-function:cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-0.5 motion-reduce:transition-none motion-reduce:hover:translate-y-0 sm:inline-flex sm:h-[52px] sm:flex-row sm:items-center sm:gap-2.5 sm:rounded-full sm:px-3.5 sm:py-0"
+                  >
+                    <TactileIcon
+                      icon={ClockIcon}
+                      accent="neutral"
+                      size="xs"
+                      shape="orb"
+                    />
+                    <div className="min-w-0 leading-tight sm:pr-0.5">
+                      <span className="block truncate text-[10px] font-medium text-[var(--tc-muted)] sm:text-[11px]">
+                        Study hours
+                      </span>
+                      <span className="block whitespace-nowrap text-xs font-semibold text-[var(--tc-ink)] sm:text-sm">
+                        <span className="tc-meta-mono">{completedHours}h</span>{' '}
+                        logged
+                      </span>
+                    </div>
+                    <ArrowUpRightIcon
+                      className="hidden h-3.5 w-3.5 text-[var(--tc-faint)] xl:block"
+                      weight="regular"
+                    />
+                  </Link>
+                </div>
+
+                <form
+                  onSubmit={onQuickSearch}
+                  className="flex h-[52px] w-full shrink-0 items-center gap-2 rounded-full bg-[var(--tc-surface)] pl-3.5 pr-2 shadow-[var(--tc-shadow)] sm:w-64 lg:ml-auto lg:w-72"
+                >
+                  <MagnifyingGlassIcon
+                    className="h-4 w-4 shrink-0 text-[var(--tc-faint)]"
+                    weight="regular"
+                  />
+                  <input
+                    value={searchText}
+                    onChange={(e) => setSearchText(e.target.value)}
+                    placeholder="Search topics..."
+                    aria-label="Quick topic search"
+                    className="min-w-0 flex-1 !bg-transparent px-1 py-1 text-sm focus-visible:!shadow-none"
+                  />
+                  <button
+                    type="submit"
+                    aria-label="Search topics"
+                    className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[var(--accent)] text-white transition-colors duration-[220ms] [transition-timing-function:cubic-bezier(0.22,1,0.36,1)] hover:bg-[var(--accent-hover)]"
+                  >
+                    <ArrowRightIcon className="h-4 w-4" weight="bold" />
+                  </button>
+                </form>
+              </div>
+
+              {activeBooking ? (
+                <div className="tc-live-glow-wrap">
+                  <section className="tc-spotlight-banner tc-live-glow-inner flex flex-col justify-between gap-5 p-6 text-white sm:flex-row sm:items-center sm:p-7">
+                    <div className="max-w-lg space-y-2">
+                      <div className="inline-flex items-center gap-2 text-xs font-medium text-blue-100">
+                        <span className="relative flex h-1.5 w-1.5">
+                          <span className="tc-pulse-dot absolute inline-flex h-full w-full rounded-full bg-[#4ADE80]" />
+                          <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-[#4ADE80]" />
+                        </span>
+                        <span className="tc-meta-mono text-[11px] font-semibold tracking-wider text-white">
+                          LIVE
+                        </span>
+                      </div>
+                      <h2 className="text-xl font-bold tracking-tight sm:text-2xl">
+                        {activeBooking.topicTitle}
+                      </h2>
+                      <p className="text-sm leading-relaxed text-blue-100">
+                        Your Excalidraw board, video room, and shared assets are
+                        ready.
+                      </p>
+                    </div>
+
+                    <Link
+                      to="/classroom/$sessionId"
+                      params={{ sessionId: activeBooking.id }}
+                      className="inline-flex h-11 shrink-0 items-center gap-2 self-start rounded-full bg-white px-5 text-sm font-semibold text-[#1D43BC] shadow-sm transition-transform duration-[220ms] [transition-timing-function:cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-0.5 motion-reduce:transition-none motion-reduce:hover:translate-y-0 sm:self-center"
+                    >
+                      <span>Open Classroom</span>
+                      <ArrowUpRightIcon className="h-4 w-4" weight="bold" />
+                    </Link>
+                  </section>
+                </div>
+              ) : (
+                <section className="flex flex-col justify-between gap-5 rounded-3xl border border-dashed border-[var(--tc-dashed)] bg-[var(--tc-surface)]/85 p-6 sm:flex-row sm:items-center sm:p-7">
+                  <div className="max-w-lg space-y-2">
+                    <h2 className="text-xl font-bold tracking-tight text-[var(--tc-ink)] sm:text-2xl">
+                      Get unstuck with a 1-on-1 CIT peer session
+                    </h2>
+                    <p className="text-sm leading-relaxed text-[var(--tc-muted)]">
+                      Start an Instant session now or book a time between 07:00
+                      and 22:00 Manila time.
+                    </p>
+                  </div>
+
+                  <Link
+                    to="/tutors"
+                    className="inline-flex h-11 shrink-0 items-center gap-2 self-start rounded-full bg-[var(--accent)] px-5 text-sm font-semibold text-white transition-transform duration-[220ms] [transition-timing-function:cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-0.5 motion-reduce:transition-none motion-reduce:hover:translate-y-0 sm:self-center"
+                  >
+                    <span>Find a Tutor</span>
+                    <ArrowUpRightIcon className="h-4 w-4" weight="bold" />
+                  </Link>
+                </section>
+              )}
+            </>
           )}
 
           <TrackExplorer subjects={subjects} subjectCounts={subjectCounts} />
         </div>
 
         <HomeRail
+          me={me}
           displayName={displayName}
           program={program}
           yearLevel={yearLevel}
+          roles={roles}
           signedIn={Boolean(userId)}
           recentPosts={posts}
+          onProfileSaved={() => setRev((n) => n + 1)}
         />
       </div>
     </AppShell>

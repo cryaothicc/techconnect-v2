@@ -46,7 +46,7 @@ export function TactileIcon({
   const s = sizeMap[size];
   const radius = shape === 'orb' ? 'rounded-full' : s.radiusSquare;
   const interactiveCls = interactive
-    ? 'transition-transform duration-150 group-hover:-translate-y-0.5 motion-reduce:transition-none motion-reduce:group-hover:translate-y-0'
+    ? 'transition-transform duration-[var(--dur-fast)] [transition-timing-function:var(--ease-ui)] group-hover:-translate-y-0.5 motion-reduce:transition-none motion-reduce:group-hover:translate-y-0'
     : '';
 
   return (

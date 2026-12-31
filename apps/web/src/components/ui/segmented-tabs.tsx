@@ -33,8 +33,8 @@ export function SegmentedTabs<T extends string>({
               onClick={() => onChange(item.id)}
               className={
                 active
-                  ? 'inline-flex items-center gap-2 rounded-full bg-[#18181B] px-4 py-1.5 text-xs font-semibold text-white transition-colors dark:bg-[#F4F4F5] dark:text-[#18181B]'
-                  : 'inline-flex items-center gap-2 rounded-full px-4 py-1.5 text-xs font-medium text-[var(--tc-muted)] transition-colors hover:bg-[var(--tc-subtle)] hover:text-[var(--tc-ink)]'
+                  ? 'inline-flex items-center gap-2 rounded-full bg-[#18181B] px-4 py-1.5 text-xs font-semibold text-white transition-all duration-[var(--dur-fast)] [transition-timing-function:var(--ease-ui)] dark:bg-[#F4F4F5] dark:text-[#18181B]'
+                  : 'inline-flex items-center gap-2 rounded-full px-4 py-1.5 text-xs font-medium text-[var(--tc-muted)] transition-all duration-[var(--dur-fast)] [transition-timing-function:var(--ease-ui)] hover:bg-[var(--tc-subtle)] hover:text-[var(--tc-ink)]'
               }
             >
               <span>{item.label}</span>

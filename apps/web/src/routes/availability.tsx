@@ -1,33 +1,54 @@
 import {
   ArrowUpRightIcon,
   CalendarCheckIcon,
+  CertificateIcon,
   ClockIcon,
+  DownloadSimpleIcon,
+  QrCodeIcon,
   SlidersHorizontalIcon,
   TrashIcon,
 } from '@phosphor-icons/react';
 import { createFileRoute, Link } from '@tanstack/react-router';
 import type {
   Availability,
+  CertificateItem,
   IdentityMe,
   IdentityPolicy,
   Subject,
+  TipMethodItem,
   TutorSettings,
+  TutorTipItem,
   WeeklyWindow,
 } from '@techconnect/contracts';
-import { type FormEvent, useEffect, useState } from 'react';
+import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { AppShell } from '../components/app-shell';
 import { Button } from '../components/ui/button';
+import { EmptyState } from '../components/ui/empty-state';
 import { SegmentedTabs } from '../components/ui/segmented-tabs';
+import { SelectMenu } from '../components/ui/select-menu';
 import { TactileIcon } from '../components/ui/tactile-icon';
+import { useToast } from '../components/ui/toast';
 import { api } from '../lib/api';
 import { authClient } from '../lib/auth';
-import { defaultWeekly, read } from '../lib/marketplace-ui';
+import { defaultWeekly, formatManila, read } from '../lib/marketplace-ui';
+
+type AvailabilityTab =
+  'hours' | 'overrides' | 'listing' | 'tips' | 'certificates';
 
 export const Route = createFileRoute('/availability')({
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): { tab?: AvailabilityTab } => ({
+    ...(search.tab === 'hours' ||
+    search.tab === 'overrides' ||
+    search.tab === 'listing' ||
+    search.tab === 'tips' ||
+    search.tab === 'certificates'
+      ? { tab: search.tab }
+      : {}),
+  }),
   component: AvailabilityPage,
 });
-
-type AvailabilityTab = 'hours' | 'overrides' | 'listing';
 
 const days = [
   'Sunday',
@@ -44,6 +65,11 @@ const shortDays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const displayDayOrder = [1, 2, 3, 4, 5, 6, 0] as const;
 
 function AvailabilityPage() {
+  const { tab: initialTab } = Route.useSearch();
+  const toast = useToast();
+  const toastRef = useRef(toast);
+  toastRef.current = toast;
+
   const session = authClient.useSession();
   const userId = session.data?.user.id;
   const [me, setMe] = useState<IdentityMe | null>(null);
@@ -51,16 +77,22 @@ function AvailabilityPage() {
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [weekly, setWeekly] = useState<WeeklyWindow[]>(defaultWeekly);
   const [overrides, setOverrides] = useState<Availability['overrides']>([]);
+  const [certificates, setCertificates] = useState<CertificateItem[]>([]);
+  const [receivedTips, setReceivedTips] = useState<TutorTipItem[]>([]);
+  const [tipMethods, setTipMethods] = useState<TipMethodItem[]>([]);
   const [settings, setSettings] = useState<TutorSettings>({
     headline: '',
     accepting: true,
     onlineForInstant: false,
     subjectIds: [],
   });
-  const [tab, setTab] = useState<AvailabilityTab>('hours');
-  const [notice, setNotice] = useState('');
+  const [tab, setTab] = useState<AvailabilityTab>(initialTab ?? 'hours');
   const [revision, setRevision] = useState(0);
   const loadKey = userId ? `${userId}:${revision}` : null;
+
+  useEffect(() => {
+    if (initialTab) setTab(initialTab);
+  }, [initialTab]);
 
   useEffect(() => {
     if (!userId || !loadKey) return;
@@ -75,14 +107,27 @@ function AvailabilityPage() {
           if (active) setMe(person);
           return;
         }
-        const [availability, profile] = await Promise.all([
-          api.api.marketplace.availability[':tutorId']
-            .$get({ param: { tutorId: userId } })
-            .then((r) => read<Availability>(r)),
-          api.api.marketplace['tutor-profile']
-            .$get()
-            .then((r) => read<TutorSettings | null>(r)),
-        ]);
+        const [availability, profile, certs, received, methods] =
+          await Promise.all([
+            api.api.marketplace.availability[':tutorId']
+              .$get({ param: { tutorId: userId } })
+              .then((r) => read<Availability>(r)),
+            api.api.marketplace['tutor-profile']
+              .$get()
+              .then((r) => read<TutorSettings | null>(r)),
+            api.api.safety.certificates
+              .$get()
+              .then((r) => read<CertificateItem[]>(r))
+              .catch(() => [] as CertificateItem[]),
+            api.api.safety.tips.received
+              .$get()
+              .then((r) => read<TutorTipItem[]>(r))
+              .catch(() => [] as TutorTipItem[]),
+            api.api.safety.tips.methods[':tutorId']
+              .$get({ param: { tutorId: userId } })
+              .then((r) => read<TipMethodItem[]>(r))
+              .catch(() => [] as TipMethodItem[]),
+          ]);
         if (active) {
           setMe(person);
           setPolicy(rules);
@@ -91,24 +136,33 @@ function AvailabilityPage() {
             availability.weekly.length ? availability.weekly : defaultWeekly(),
           );
           setOverrides(availability.overrides);
+          setCertificates(Array.isArray(certs) ? certs : []);
+          setReceivedTips(Array.isArray(received) ? received : []);
+          setTipMethods(Array.isArray(methods) ? methods : []);
           if (profile) setSettings(profile);
         }
       })
       .catch(() => {
-        if (active) setNotice('Could not load tutor settings.');
+        if (active) {
+          toastRef.current.error(
+            'Could not load tutor settings or availability. Refresh to retry.',
+          );
+        }
       });
     return () => {
       active = false;
     };
   }, [userId, loadKey]);
 
-  async function run(fn: () => Promise<unknown>) {
+  async function run(fn: () => Promise<unknown>, okText = 'Saved.') {
     try {
       await fn();
-      setNotice('Saved.');
+      toast.success(okText);
       setRevision((n) => n + 1);
     } catch {
-      setNotice('Could not save. Check your settings and tutor verification.');
+      toast.error(
+        'Could not save. Check your settings and tutor verification.',
+      );
     }
   }
 
@@ -161,6 +215,57 @@ function AvailabilityPage() {
     );
   }
 
+  async function addTipMethod(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const data = new FormData(form);
+    const qr = data.get('qr');
+    await run(async () => {
+      await read(
+        await api.api.safety.tips.methods.$post({
+          form: {
+            provider: String(
+              data.get('provider') ?? 'qr_ph',
+            ) as TipMethodItem['provider'],
+            displayLabel: String(data.get('displayLabel') ?? ''),
+            accountIdentifier: String(data.get('accountIdentifier') ?? ''),
+            isPrimary: data.get('isPrimary') === 'on' ? 'true' : 'false',
+            ...(qr instanceof File && qr.size > 0 ? { qr } : {}),
+          },
+        }),
+      );
+      form.reset();
+    }, 'Tip method added.');
+  }
+
+  async function issueCertificate(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    await run(async () => {
+      await read(
+        await api.api.safety.certificates.$post({
+          json: {
+            periodStart: String(data.get('periodStart') ?? ''),
+            periodEnd: String(data.get('periodEnd') ?? ''),
+          },
+        }),
+      );
+    }, 'Tutoring certificate issued.');
+  }
+
+  async function downloadCertificate(id: string) {
+    try {
+      const res = await read<{ url: string }>(
+        await api.api.safety.certificates[':id'].download.$get({
+          param: { id },
+        }),
+      );
+      window.open(res.url, '_blank', 'noopener,noreferrer');
+    } catch {
+      toast.warning('Certificate download unavailable.');
+    }
+  }
+
   const orderedWeekly = displayDayOrder
     .map((day) => weekly.find((w) => w.dayOfWeek === day))
     .filter((w): w is WeeklyWindow => Boolean(w));
@@ -168,14 +273,15 @@ function AvailabilityPage() {
   const activeDaysCount = weekly.filter((w) => w.active).length;
 
   return (
-    <AppShell isTutor={me?.roles.includes('tutor')}>
+    <AppShell roles={me?.roles}>
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-[var(--tc-ink)] sm:text-3xl">
             Tutor settings
           </h1>
           <p className="mt-1 text-sm text-[var(--tc-muted)]">
-            Manage your weekly hours, date overrides, and tutor listing.
+            Manage your weekly hours, date overrides, QR Ph tip methods, and
+            tutoring certificates.
           </p>
         </div>
         <Link
@@ -202,15 +308,19 @@ function AvailabilityPage() {
       )}
 
       {me && !me.roles.includes('tutor') && (
-        <div className="rounded-3xl border border-dashed border-[var(--tc-dashed)] bg-[var(--tc-surface)]/75 p-6">
-          <p className="text-sm font-semibold text-[var(--tc-ink)]">
-            Verified tutor access is required.
-          </p>
-          <p className="mt-1 text-xs text-[var(--tc-muted)]">
-            Complete student verification on your profile before configuring
-            tutor hours.
-          </p>
-        </div>
+        <EmptyState
+          icon={SlidersHorizontalIcon}
+          title="Verified tutor access is required"
+          description="Complete student verification on your account page before configuring tutor hours, tip methods, or certificates."
+          action={
+            <Link
+              to="/identity"
+              className="inline-flex h-9 items-center rounded-full bg-[var(--accent)] px-4 text-xs font-semibold text-white transition-colors hover:bg-[var(--accent-hover)]"
+            >
+              Open Account &amp; Verification
+            </Link>
+          }
+        />
       )}
 
       {me?.roles.includes('tutor') && (
@@ -225,13 +335,19 @@ function AvailabilityPage() {
                 count: overrides.length,
               },
               { id: 'listing', label: 'Listing' },
+              { id: 'tips', label: 'Tips (QR Ph)', count: tipMethods.length },
+              {
+                id: 'certificates',
+                label: 'Certificates',
+                count: certificates.length,
+              },
             ]}
             value={tab}
             onChange={setTab}
           />
 
           <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start">
-            <div className="min-w-0">
+            <div key={tab} className="tc-panel-enter min-w-0">
               {tab === 'hours' && (
                 <section className="space-y-4 rounded-3xl bg-[var(--tc-surface)] p-4 shadow-[var(--tc-shadow)] sm:p-6">
                   <div className="flex items-center gap-3">
@@ -579,6 +695,292 @@ function AvailabilityPage() {
                   </div>
                 </section>
               )}
+
+              {tab === 'tips' && (
+                <section className="space-y-5 rounded-3xl bg-[var(--tc-surface)] p-5 shadow-[var(--tc-shadow)] sm:p-6">
+                  <div className="flex items-center gap-3">
+                    <TactileIcon
+                      icon={QrCodeIcon}
+                      accent="neutral"
+                      size="md"
+                      className="text-[var(--accent-ink)]"
+                    />
+                    <div>
+                      <h2 className="text-base font-semibold text-[var(--tc-ink)] sm:text-lg">
+                        QR Ph tip setup &amp; received tips
+                      </h2>
+                      <p className="text-xs text-[var(--tc-muted)]">
+                        Direct peer tips go straight to your wallet with zero
+                        platform escrow.
+                      </p>
+                    </div>
+                  </div>
+
+                  {tipMethods.length > 0 && (
+                    <div className="space-y-2">
+                      <h3 className="text-xs font-semibold text-[var(--tc-muted)]">
+                        Configured tip methods
+                      </h3>
+                      <div className="grid gap-2 sm:grid-cols-2">
+                        {tipMethods.map((m) => (
+                          <div
+                            key={m.id}
+                            className="flex items-center justify-between gap-2 rounded-2xl bg-[var(--tc-subtle)] px-4 py-3 text-xs"
+                          >
+                            <span className="font-semibold text-[var(--tc-ink)]">
+                              {m.displayLabel} ({m.provider})
+                            </span>
+                            {m.isPrimary && (
+                              <span className="rounded-full bg-[var(--accent-soft)] px-2.5 py-0.5 text-[10px] font-semibold text-[var(--accent-ink)]">
+                                Primary
+                              </span>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  <form onSubmit={addTipMethod} className="grid gap-3">
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <SelectMenu
+                        label="Provider"
+                        name="provider"
+                        defaultValue="qr_ph"
+                        options={[
+                          { value: 'qr_ph', label: 'QR Ph (Universal)' },
+                          { value: 'gcash', label: 'GCash' },
+                          { value: 'maya', label: 'Maya' },
+                          { value: 'gotyme', label: 'GoTyme' },
+                          { value: 'seabank', label: 'SeaBank' },
+                          { value: 'bank_transfer', label: 'Bank transfer' },
+                          { value: 'other', label: 'Other' },
+                        ]}
+                      />
+                      <label className="grid gap-1.5 text-xs font-semibold text-[var(--tc-muted)]">
+                        Display label
+                        <input
+                          name="displayLabel"
+                          required
+                          minLength={2}
+                          maxLength={80}
+                          placeholder="e.g. Ada QR Ph"
+                          className="h-10 rounded-xl px-3.5 text-sm"
+                        />
+                      </label>
+                    </div>
+                    <label className="grid gap-1.5 text-xs font-semibold text-[var(--tc-muted)]">
+                      Account / wallet identifier (encrypted at rest)
+                      <input
+                        name="accountIdentifier"
+                        maxLength={128}
+                        className="h-10 rounded-xl px-3.5 text-sm"
+                      />
+                    </label>
+                    <label className="grid gap-1.5 text-xs font-semibold text-[var(--tc-muted)]">
+                      QR Ph image (PNG/JPEG)
+                      <input
+                        type="file"
+                        name="qr"
+                        accept="image/png,image/jpeg"
+                      />
+                    </label>
+                    <label className="flex items-center gap-2 text-xs font-medium text-[var(--tc-ink)]">
+                      <input
+                        type="checkbox"
+                        name="isPrimary"
+                        className="accent-[var(--accent)]"
+                      />
+                      <span>Primary tip method</span>
+                    </label>
+                    <div className="flex justify-end">
+                      <Button type="submit" size="sm">
+                        Add tip method
+                      </Button>
+                    </div>
+                  </form>
+
+                  <div className="space-y-2.5 border-t border-[var(--tc-border)] pt-4">
+                    <h3 className="text-xs font-semibold text-[var(--tc-muted)]">
+                      Received tips ({receivedTips.length})
+                    </h3>
+                    {receivedTips.length > 0 ? (
+                      receivedTips.map((t) => (
+                        <article
+                          key={t.id}
+                          className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[var(--tc-subtle)] p-3.5"
+                        >
+                          <div>
+                            <p className="text-xs font-semibold text-[var(--tc-ink)]">
+                              From {t.donorDisplayName} ·{' '}
+                              <span className="tc-meta-mono">
+                                PHP {t.amount.toFixed(2)}
+                              </span>{' '}
+                              · {t.status}
+                            </p>
+                            <p className="tc-meta-mono text-[11px] text-[var(--tc-muted)]">
+                              {formatManila(t.createdAt)}
+                              {t.referenceCode
+                                ? ` · Ref ${t.referenceCode}`
+                                : ''}
+                            </p>
+                          </div>
+                          {t.status === 'pending' && (
+                            <div className="flex gap-2">
+                              <Button
+                                type="button"
+                                size="sm"
+                                onClick={() =>
+                                  void run(async () => {
+                                    await read(
+                                      await api.api.safety.tips[
+                                        ':id'
+                                      ].decision.$post({
+                                        param: { id: t.id },
+                                        json: { decision: 'acknowledged' },
+                                      }),
+                                    );
+                                  }, 'Tip acknowledged.')
+                                }
+                              >
+                                Acknowledge
+                              </Button>
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                onClick={() =>
+                                  void run(async () => {
+                                    await read(
+                                      await api.api.safety.tips[
+                                        ':id'
+                                      ].decision.$post({
+                                        param: { id: t.id },
+                                        json: { decision: 'disputed' },
+                                      }),
+                                    );
+                                  }, 'Tip marked disputed.')
+                                }
+                              >
+                                Dispute
+                              </Button>
+                            </div>
+                          )}
+                        </article>
+                      ))
+                    ) : (
+                      <EmptyState
+                        icon={QrCodeIcon}
+                        title="No received tips yet"
+                        description="Once learners record direct QR Ph tips after completed sessions, they appear here for acknowledgment."
+                        className="py-5"
+                      />
+                    )}
+                  </div>
+                </section>
+              )}
+
+              {tab === 'certificates' && (
+                <section className="space-y-5 rounded-3xl bg-[var(--tc-surface)] p-5 shadow-[var(--tc-shadow)] sm:p-6">
+                  <div className="flex items-center gap-3">
+                    <TactileIcon
+                      icon={CertificateIcon}
+                      accent="neutral"
+                      size="md"
+                      className="text-[var(--accent-ink)]"
+                    />
+                    <div>
+                      <h2 className="text-base font-semibold text-[var(--tc-ink)] sm:text-lg">
+                        Tutoring Hours Certificates
+                      </h2>
+                      <p className="text-xs text-[var(--tc-muted)]">
+                        Generate verifiable PDF certificates backed by
+                        server-computed completed session hours.
+                      </p>
+                    </div>
+                  </div>
+
+                  <form
+                    onSubmit={issueCertificate}
+                    className="grid gap-3 sm:grid-cols-2 sm:items-end"
+                  >
+                    <label className="grid gap-1.5 text-xs font-semibold text-[var(--tc-muted)]">
+                      Period start
+                      <input
+                        type="date"
+                        name="periodStart"
+                        required
+                        className="tc-meta-mono h-10 rounded-xl px-3 text-sm"
+                      />
+                    </label>
+                    <label className="grid gap-1.5 text-xs font-semibold text-[var(--tc-muted)]">
+                      Period end
+                      <input
+                        type="date"
+                        name="periodEnd"
+                        required
+                        className="tc-meta-mono h-10 rounded-xl px-3 text-sm"
+                      />
+                    </label>
+                    <div className="flex flex-wrap items-center justify-between gap-2 sm:col-span-2">
+                      <Link
+                        to="/support"
+                        search={{ tab: 'verify' }}
+                        className="text-xs font-medium text-[var(--accent-ink)] hover:underline"
+                      >
+                        Public certificate lookup →
+                      </Link>
+                      <Button type="submit" size="sm">
+                        Issue PDF certificate
+                      </Button>
+                    </div>
+                  </form>
+
+                  <div className="space-y-2.5 border-t border-[var(--tc-border)] pt-4">
+                    {certificates.length > 0 ? (
+                      certificates.map((c) => (
+                        <article
+                          key={c.id}
+                          className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[var(--tc-subtle)] p-4"
+                        >
+                          <div>
+                            <p className="text-xs font-semibold text-[var(--tc-ink)]">
+                              <span className="tc-meta-mono">
+                                {c.certificateCode}
+                              </span>{' '}
+                              · {c.totalCompletedSessions} sessions (
+                              {c.totalCompletedMinutes} mins)
+                            </p>
+                            <p className="tc-meta-mono text-[11px] text-[var(--tc-muted)]">
+                              {c.periodStart} to {c.periodEnd}
+                              {c.revokedAt ? ' · REVOKED' : ''}
+                            </p>
+                          </div>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={() => void downloadCertificate(c.id)}
+                          >
+                            <DownloadSimpleIcon
+                              className="h-3.5 w-3.5"
+                              weight="regular"
+                            />
+                            <span>Download PDF</span>
+                          </Button>
+                        </article>
+                      ))
+                    ) : (
+                      <EmptyState
+                        icon={CertificateIcon}
+                        title="No certificates issued yet"
+                        description="Select a date range above to generate a signed PDF certificate of your completed tutoring hours."
+                        className="py-5"
+                      />
+                    )}
+                  </div>
+                </section>
+              )}
             </div>
 
             <aside className="space-y-4 rounded-3xl bg-[var(--tc-surface)] p-5 shadow-[var(--tc-shadow)]">
@@ -649,12 +1051,6 @@ function AvailabilityPage() {
             </aside>
           </div>
         </div>
-      )}
-
-      {notice && (
-        <p role="status" className="text-xs font-medium text-[var(--tc-muted)]">
-          {notice}
-        </p>
       )}
     </AppShell>
   );

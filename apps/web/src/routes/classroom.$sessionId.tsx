@@ -2,11 +2,14 @@ import {
   ArrowLeftIcon,
   ArrowsClockwiseIcon,
   ChatCircleDotsIcon,
+  CheckCircleIcon,
   ClockIcon,
   MoonIcon,
   PaperclipIcon,
   PenNibIcon,
+  QrCodeIcon,
   ShieldCheckIcon,
+  ShieldWarningIcon,
   SidebarSimpleIcon,
   SunIcon,
   VideoCameraIcon,
@@ -21,6 +24,8 @@ import type {
   ClassroomObserver,
   ClassroomReview,
   ClassroomVideoToken,
+  SentTipItem,
+  TipMethodItem,
 } from '@techconnect/contracts';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import BoardCanvas from '../components/classroom/board-canvas';
@@ -33,6 +38,8 @@ import {
 import VideoRoom from '../components/classroom/video-room';
 import { BrandMark } from '../components/ui/brand-mark';
 import { Button } from '../components/ui/button';
+import { Modal } from '../components/ui/modal';
+import { useToast } from '../components/ui/toast';
 import { api } from '../lib/api';
 import { authClient } from '../lib/auth';
 import { formatManila, read } from '../lib/marketplace-ui';
@@ -83,6 +90,7 @@ function classroomStatusDot(status: ClassroomInfo['status']) {
 
 function ClassroomPage() {
   const { sessionId } = Route.useParams();
+  const toast = useToast();
   const session = authClient.useSession();
   const userId = session.data?.user.id;
   const { dark, toggleTheme } = useTheme();
@@ -93,7 +101,6 @@ function ClassroomPage() {
   const [warningDismissed, setWarningDismissed] = useState(false);
   const [denied, setDenied] = useState(false);
   const [revision, setRevision] = useState(0);
-  const [notice, setNotice] = useState('');
 
   const [observers, setObservers] = useState<ClassroomObserver[]>([]);
   const [messages, setMessages] = useState<ClassroomMessage[]>([]);
@@ -101,6 +108,13 @@ function ClassroomPage() {
   const [assets, setAssets] = useState<ClassroomAsset[]>([]);
   const [logs, setLogs] = useState<ClassroomLog[]>([]);
   const [reviews, setReviews] = useState<ClassroomReview[]>([]);
+  const [alreadyTipped, setAlreadyTipped] = useState(false);
+  const [tipMethods, setTipMethods] = useState<TipMethodItem[]>([]);
+  const [tipModalMethod, setTipModalMethod] = useState<TipMethodItem | null>(
+    null,
+  );
+  const [tipQrUrl, setTipQrUrl] = useState<string | null>(null);
+  const [tipBusy, setTipBusy] = useState(false);
 
   const [railTab, setRailTab] = useState<RailTab>('chat');
   const [mobileTab, setMobileTab] = useState<MobileTab>('board');
@@ -140,47 +154,61 @@ function ClassroomPage() {
         setDenied(false);
 
         const isParticipant = currentInfo.role !== 'observer';
-        const [msgList, boardData, obsList, assetList, logList, reviewList] =
-          await Promise.all([
-            read<ClassroomMessage[]>(
-              await api.api.classroom[':id'].messages.$get({
-                param: { id: sessionId },
-              }),
-            ),
-            read<ClassroomBoard | null>(
-              await api.api.classroom[':id'].whiteboard.$get({
-                param: { id: sessionId },
-              }),
-            ),
-            isParticipant
-              ? read<ClassroomObserver[]>(
-                  await api.api.classroom[':id'].observers.$get({
-                    param: { id: sessionId },
-                  }),
-                )
-              : Promise.resolve([]),
-            isParticipant
-              ? read<ClassroomAsset[]>(
-                  await api.api.classroom[':id'].assets.$get({
-                    param: { id: sessionId },
-                  }),
-                )
-              : Promise.resolve([]),
-            isParticipant && currentInfo.status === 'completed'
-              ? read<ClassroomLog[]>(
-                  await api.api.classroom[':id'].logs.$get({
-                    param: { id: sessionId },
-                  }),
-                )
-              : Promise.resolve([]),
-            isParticipant && currentInfo.status === 'completed'
-              ? read<ClassroomReview[]>(
-                  await api.api.classroom[':id'].reviews.$get({
-                    param: { id: sessionId },
-                  }),
-                )
-              : Promise.resolve([]),
-          ]);
+        const isCompleted = currentInfo.status === 'completed';
+        const [
+          msgList,
+          boardData,
+          obsList,
+          assetList,
+          logList,
+          reviewList,
+          sentTipList,
+        ] = await Promise.all([
+          read<ClassroomMessage[]>(
+            await api.api.classroom[':id'].messages.$get({
+              param: { id: sessionId },
+            }),
+          ),
+          read<ClassroomBoard | null>(
+            await api.api.classroom[':id'].whiteboard.$get({
+              param: { id: sessionId },
+            }),
+          ),
+          isParticipant
+            ? read<ClassroomObserver[]>(
+                await api.api.classroom[':id'].observers.$get({
+                  param: { id: sessionId },
+                }),
+              )
+            : Promise.resolve([]),
+          isParticipant
+            ? read<ClassroomAsset[]>(
+                await api.api.classroom[':id'].assets.$get({
+                  param: { id: sessionId },
+                }),
+              )
+            : Promise.resolve([]),
+          isParticipant && isCompleted
+            ? read<ClassroomLog[]>(
+                await api.api.classroom[':id'].logs.$get({
+                  param: { id: sessionId },
+                }),
+              )
+            : Promise.resolve([]),
+          isParticipant && isCompleted
+            ? read<ClassroomReview[]>(
+                await api.api.classroom[':id'].reviews.$get({
+                  param: { id: sessionId },
+                }),
+              )
+            : Promise.resolve([]),
+          currentInfo.role === 'learner' && isCompleted
+            ? api.api.safety.tips.sent
+                .$get()
+                .then((r) => read<SentTipItem[]>(r))
+                .catch(() => [] as SentTipItem[])
+            : Promise.resolve([] as SentTipItem[]),
+        ]);
         if (!active) return;
         setMessages(msgList);
         setBoard(boardData ?? { version: 0, elements: [], grid: false });
@@ -188,6 +216,10 @@ function ClassroomPage() {
         setAssets(assetList);
         setLogs(logList);
         setReviews(reviewList);
+        setAlreadyTipped(
+          Array.isArray(sentTipList) &&
+            sentTipList.some((t) => t.sessionId === sessionId),
+        );
       } catch {
         if (active) {
           setInfo(null);
@@ -215,8 +247,14 @@ function ClassroomPage() {
     : 0;
   const endsAtMs = info ? new Date(info.endsAt).getTime() : 0;
   const msRemaining = info ? Math.max(0, endsAtMs - serverNowMs) : 0;
+  const isEnded = Boolean(
+    info &&
+      (['completed', 'cancelled', 'no_show', 'dropped'].includes(info.status) ||
+        msRemaining <= 0),
+  );
   const showTimeoutWarning =
     Boolean(info) &&
+    !isEnded &&
     info?.status === 'in_progress' &&
     msRemaining > 0 &&
     msRemaining <= 5 * 60 * 1000 &&
@@ -225,10 +263,10 @@ function ClassroomPage() {
   async function run(fn: () => Promise<void>, okMessage = 'Updated.') {
     try {
       await fn();
-      setNotice(okMessage);
+      toast.success(okMessage);
       setRevision((n) => n + 1);
     } catch {
-      setNotice('Action could not be completed.');
+      toast.error('Action could not be completed.');
       setRevision((n) => n + 1);
     }
   }
@@ -284,7 +322,7 @@ function ClassroomPage() {
       );
       window.open(result.url, '_blank', 'noopener,noreferrer');
     } catch {
-      setNotice('Asset download unavailable.');
+      toast.warning('Asset download unavailable.');
     }
   }
 
@@ -353,6 +391,64 @@ function ClassroomPage() {
     );
   }
 
+  async function startSessionTip() {
+    if (!info) return;
+    setTipBusy(true);
+    try {
+      const list = await read<TipMethodItem[]>(
+        await api.api.safety.tips.methods[':tutorId'].$get({
+          param: { tutorId: info.tutorId },
+        }),
+      );
+      setTipMethods(list);
+      const primary = list.find((m) => m.isPrimary) ?? list[0] ?? null;
+      if (!primary) {
+        toast.warning('This tutor has not configured a QR Ph tip method yet.');
+        return;
+      }
+      setTipModalMethod(primary);
+      setTipQrUrl(null);
+      if (primary.hasQr) {
+        const res = await read<{ url: string }>(
+          await api.api.safety.tips.methods[':tutorId'][':methodId'].qr.$post({
+            param: { tutorId: primary.tutorId, methodId: primary.id },
+          }),
+        );
+        setTipQrUrl(res.url);
+      }
+    } catch {
+      toast.error('Could not load tutor tip methods.');
+    } finally {
+      setTipBusy(false);
+    }
+  }
+
+  async function submitSessionTip(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!tipModalMethod || !info) return;
+    const form = event.currentTarget;
+    const data = new FormData(form);
+    const payload = {
+      tutorId: tipModalMethod.tutorId,
+      sessionId: info.id,
+      tipMethodId: tipModalMethod.id,
+      isAnonymous: data.get('anonymous') === 'on',
+      amount: Number(data.get('amount')),
+      referenceCode: String(data.get('referenceCode') ?? '').trim() || null,
+    };
+    await run(async () => {
+      await read(
+        await api.api.safety.tips.$post({
+          form: { payload: JSON.stringify(payload) },
+        }),
+      );
+      form.reset();
+      setAlreadyTipped(true);
+      setTipModalMethod(null);
+      setTipQrUrl(null);
+    }, 'Tip recorded directly for the tutor.');
+  }
+
   const statusMeta = info ? classroomStatusDot(info.status) : null;
 
   return (
@@ -382,7 +478,7 @@ function ClassroomPage() {
           />
 
           <h1 className="whitespace-nowrap text-[13px] font-semibold tracking-tight text-[var(--tc-ink)] sm:text-sm">
-            Classroom
+            {isEnded ? 'Session Summary' : 'Classroom'}
           </h1>
 
           {info && (
@@ -411,7 +507,7 @@ function ClassroomPage() {
         </div>
 
         <div className="flex shrink-0 items-center justify-center">
-          {info?.status === 'in_progress' && (
+          {!isEnded && info?.status === 'in_progress' && (
             <div className="inline-flex items-center gap-1 rounded-full bg-[var(--tc-subtle)] px-2 py-1 text-[11px] text-[var(--tc-muted)] sm:gap-1.5 sm:px-3 sm:text-xs">
               <ClockIcon
                 className="h-3.5 w-3.5 shrink-0 text-[var(--accent-ink)]"
@@ -449,7 +545,7 @@ function ClassroomPage() {
             </Button>
           )}
 
-          {info && info.role !== 'observer' && (
+          {!isEnded && info && info.role !== 'observer' && (
             <div className="relative">
               <button
                 type="button"
@@ -495,7 +591,7 @@ function ClassroomPage() {
             )}
           </button>
 
-          {info && (
+          {!isEnded && info && (
             <button
               type="button"
               aria-label="Reload board"
@@ -507,7 +603,7 @@ function ClassroomPage() {
             </button>
           )}
 
-          {info && (
+          {!isEnded && info && (
             <button
               type="button"
               aria-label={
@@ -590,7 +686,231 @@ function ClassroomPage() {
         </main>
       )}
 
-      {info && (
+      {info && isEnded && (
+        <main className="flex-1 overflow-y-auto px-4 py-6 sm:px-6 md:py-8">
+          <div className="mx-auto max-w-5xl space-y-6">
+            <section className="flex flex-wrap items-center justify-between gap-4 rounded-3xl bg-[var(--tc-surface)] p-5 shadow-[var(--tc-shadow)] sm:p-6">
+              <div className="space-y-1">
+                <p className="text-xs font-semibold text-[var(--accent-ink)]">
+                  Read-only post-session summary
+                </p>
+                <h2 className="text-xl font-bold tracking-tight text-[var(--tc-ink)] sm:text-2xl">
+                  Session ended · {info.status}
+                </h2>
+                <p className="tc-meta-mono text-xs text-[var(--tc-muted)]">
+                  {formatManila(info.startsAt)} – {formatManila(info.endsAt)} ·
+                  Asia/Manila
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <Link
+                  to="/safety"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[var(--tc-border)] bg-[var(--tc-surface)] px-3.5 text-xs font-medium text-[var(--tc-muted)] transition-colors hover:text-[var(--tc-ink)]"
+                >
+                  <ShieldWarningIcon className="h-3.5 w-3.5" weight="regular" />
+                  <span>Report issue</span>
+                </Link>
+                <Link
+                  to="/bookings"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[var(--accent)] px-4 text-xs font-semibold text-white transition-colors hover:bg-[var(--accent-hover)]"
+                >
+                  <ArrowLeftIcon className="h-3.5 w-3.5" weight="bold" />
+                  <span>Back to Bookings</span>
+                </Link>
+              </div>
+            </section>
+
+            <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start">
+              <div className="space-y-6">
+                {info.role === 'learner' && info.status === 'completed' && (
+                  <section className="rounded-3xl bg-[var(--tc-surface)] p-5 shadow-[var(--tc-shadow)] sm:p-6">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div className="flex items-center gap-3">
+                        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-[var(--accent-soft)] text-[var(--accent-ink)]">
+                          <QrCodeIcon className="h-5 w-5" weight="regular" />
+                        </span>
+                        <div>
+                          <h3 className="text-sm font-semibold text-[var(--tc-ink)]">
+                            Tip your tutor (optional)
+                          </h3>
+                          <p className="text-xs text-[var(--tc-muted)]">
+                            Direct QR Ph appreciation with zero platform
+                            commissions.
+                          </p>
+                        </div>
+                      </div>
+                      {alreadyTipped ? (
+                        <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--tc-subtle)] px-3 py-1.5 text-xs font-semibold text-[#15803D] dark:text-[#4ADE80]">
+                          <CheckCircleIcon className="h-4 w-4" weight="fill" />
+                          <span>Tipped</span>
+                        </span>
+                      ) : (
+                        <Button
+                          type="button"
+                          size="sm"
+                          disabled={tipBusy}
+                          onClick={() => void startSessionTip()}
+                        >
+                          <QrCodeIcon
+                            className="h-3.5 w-3.5"
+                            weight="regular"
+                          />
+                          <span>{tipBusy ? 'Loading…' : 'Tip tutor'}</span>
+                        </Button>
+                      )}
+                    </div>
+                  </section>
+                )}
+
+                {info.role !== 'observer' && info.status === 'completed' && (
+                  <section className="rounded-3xl bg-[var(--tc-surface)] p-5 shadow-[var(--tc-shadow)] sm:p-6">
+                    <div className="mb-3">
+                      <h3 className="text-base font-semibold text-[var(--tc-ink)]">
+                        Session wrap-up &amp; rating
+                      </h3>
+                      <p className="text-xs text-[var(--tc-muted)]">
+                        Save your session log notes and rate how the session
+                        went.
+                      </p>
+                    </div>
+                    <CompletedSessionForms
+                      logs={logs}
+                      reviews={reviews}
+                      onSaveLog={saveLog}
+                      onSubmitReview={submitReview}
+                    />
+                  </section>
+                )}
+
+                {info.status !== 'completed' && (
+                  <section className="rounded-3xl border border-dashed border-[var(--tc-dashed)] bg-[var(--tc-surface)]/80 p-6 text-xs text-[var(--tc-muted)]">
+                    This session ended without completion ({info.status}). Live
+                    video and whiteboard editing are locked.
+                  </section>
+                )}
+              </div>
+
+              <div className="space-y-6">
+                {info.role !== 'observer' && (
+                  <section className="rounded-3xl bg-[var(--tc-surface)] p-4 shadow-[var(--tc-shadow)]">
+                    <h3 className="px-2 pb-1 text-sm font-semibold text-[var(--tc-ink)]">
+                      Shared files
+                    </h3>
+                    <SessionAssetsPanel
+                      assets={assets}
+                      canUpload={false}
+                      onUpload={() => {}}
+                      onDownload={(id) => void downloadAsset(id)}
+                    />
+                  </section>
+                )}
+
+                <section className="flex max-h-[420px] flex-col overflow-hidden rounded-3xl bg-[var(--tc-surface)] shadow-[var(--tc-shadow)]">
+                  <div className="border-b border-[var(--tc-border)] px-5 py-3">
+                    <h3 className="text-sm font-semibold text-[var(--tc-ink)]">
+                      Session transcript
+                    </h3>
+                  </div>
+                  <SessionChatPanel
+                    messages={messages}
+                    canWrite={false}
+                    onSend={() => {}}
+                  />
+                </section>
+              </div>
+            </div>
+          </div>
+
+          <Modal
+            open={Boolean(tipModalMethod)}
+            onClose={() => {
+              setTipModalMethod(null);
+              setTipQrUrl(null);
+            }}
+            title={
+              tipModalMethod
+                ? `Tip via ${tipModalMethod.displayLabel}`
+                : 'Tip tutor'
+            }
+            eyebrow="Direct QR Ph tip"
+            maxWidthClass="max-w-md"
+            footer={
+              <div className="flex justify-end gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    setTipModalMethod(null);
+                    setTipQrUrl(null);
+                  }}
+                >
+                  Cancel
+                </Button>
+                <Button type="submit" size="sm" form="session-tip-form">
+                  Record tip
+                </Button>
+              </div>
+            }
+          >
+            {tipModalMethod && (
+              <form
+                id="session-tip-form"
+                onSubmit={submitSessionTip}
+                className="grid gap-3.5"
+              >
+                {tipMethods.length > 1 && (
+                  <p className="text-xs text-[var(--tc-muted)]">
+                    Using {tipModalMethod.displayLabel} (
+                    {tipModalMethod.provider})
+                  </p>
+                )}
+                {tipQrUrl && (
+                  <img
+                    src={tipQrUrl}
+                    alt="Tutor QR Ph"
+                    className="mx-auto max-h-52 rounded-2xl border border-[var(--tc-border)] bg-white p-2"
+                  />
+                )}
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <label className="grid gap-1 text-xs font-semibold text-[var(--tc-muted)]">
+                    Amount (PHP)
+                    <input
+                      name="amount"
+                      type="number"
+                      step="0.01"
+                      min="1"
+                      max="100000"
+                      required
+                      className="tc-meta-mono h-10 rounded-xl px-3.5 text-sm"
+                    />
+                  </label>
+                  <label className="grid gap-1 text-xs font-semibold text-[var(--tc-muted)]">
+                    Reference code (optional)
+                    <input
+                      name="referenceCode"
+                      maxLength={80}
+                      className="h-10 rounded-xl px-3.5 text-sm"
+                    />
+                  </label>
+                </div>
+                <label className="flex items-center gap-2 text-xs font-medium text-[var(--tc-ink)]">
+                  <input
+                    type="checkbox"
+                    name="anonymous"
+                    className="accent-[var(--accent)]"
+                  />
+                  <span>
+                    Send anonymously (hides your identity from the tutor)
+                  </span>
+                </label>
+              </form>
+            )}
+          </Modal>
+        </main>
+      )}
+
+      {info && !isEnded && (
         <main className="flex min-h-0 flex-1 flex-col overflow-hidden">
           <div className="flex min-h-0 flex-1 overflow-hidden">
             <div
@@ -791,15 +1111,6 @@ function ClassroomPage() {
                     </div>
                   )}
                 </div>
-
-                {notice && (
-                  <p
-                    role="status"
-                    className="pointer-events-none fixed bottom-16 left-4 z-40 rounded-full border border-[var(--tc-border)] bg-[var(--tc-surface)]/95 px-3 py-1.5 text-xs font-medium text-[var(--tc-ink)] shadow-lg backdrop-blur-sm lg:bottom-5"
-                  >
-                    {notice}
-                  </p>
-                )}
               </aside>
             )}
           </div>
