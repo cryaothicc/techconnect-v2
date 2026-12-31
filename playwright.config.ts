@@ -35,7 +35,7 @@ export default defineConfig({
       timeout: 90000,
     },
     {
-      command: `bun --cwd apps/web run dev --host 127.0.0.1 --port ${webPort} --strictPort`,
+      command: `bun --cwd apps/web run dev --host 127.0.0.1 --port ${webPort} --strictPort --bypass-lock`,
       url: `http://127.0.0.1:${webPort}`,
       env: { TECHCONNECT_API_PROXY: `http://127.0.0.1:${apiPort}` },
       reuseExistingServer: false,

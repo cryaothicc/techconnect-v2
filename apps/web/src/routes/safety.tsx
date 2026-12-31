@@ -1,5 +1,4 @@
 import {
-  CaretDownIcon,
   ChartBarIcon,
   ClipboardTextIcon,
   ShieldWarningIcon,
@@ -16,9 +15,10 @@ import type {
   TutorPage,
 } from '@techconnect/contracts';
 import { type FormEvent, useEffect, useState } from 'react';
-import { AppHeader } from '../components/app-header';
+import { AppShell } from '../components/app-shell';
 import { Button } from '../components/ui/button';
 import { SegmentedTabs } from '../components/ui/segmented-tabs';
+import { SelectMenu } from '../components/ui/select-menu';
 import { TactileIcon } from '../components/ui/tactile-icon';
 import { api } from '../lib/api';
 import { authClient } from '../lib/auth';
@@ -278,416 +278,395 @@ function SafetyPage() {
   ];
 
   return (
-    <div className="min-h-screen">
-      <AppHeader isTutor={me?.roles.includes('tutor')} />
+    <AppShell isTutor={me?.roles.includes('tutor')}>
+      <div>
+        <h1 className="text-2xl font-bold tracking-tight text-[var(--tc-ink)] sm:text-3xl">
+          Safety &amp; Moderation
+        </h1>
+        <p className="mt-1 text-sm text-[var(--tc-muted)]">
+          Report unsafe behavior or review your moderation notices.
+        </p>
+      </div>
 
-      <main className="mx-auto w-full max-w-6xl space-y-6 px-4 pb-28 pt-5 sm:px-6 md:py-8">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-[var(--tc-ink)] sm:text-3xl">
-            Safety &amp; Moderation
-          </h1>
-          <p className="mt-1 text-sm text-[var(--tc-muted)]">
-            Report unsafe behavior or review your moderation notices.
+      {!userId && (
+        <div className="rounded-3xl bg-[var(--tc-surface)] p-6 shadow-[var(--tc-shadow)]">
+          <p className="text-sm text-[var(--tc-muted)]">
+            <Link
+              to="/identity"
+              className="font-semibold text-[var(--accent-ink)] underline"
+            >
+              Sign in
+            </Link>{' '}
+            to submit a report or view moderation notices.
           </p>
         </div>
+      )}
 
-        {!userId && (
-          <div className="rounded-3xl bg-[var(--tc-surface)] p-6 shadow-[var(--tc-shadow)]">
-            <p className="text-sm text-[var(--tc-muted)]">
-              <Link
-                to="/identity"
-                className="font-semibold text-[var(--accent-ink)] underline"
-              >
-                Sign in
-              </Link>{' '}
-              to submit a report or view moderation notices.
-            </p>
-          </div>
-        )}
+      {userId && (
+        <div className="space-y-5">
+          <SegmentedTabs
+            label="Safety sections"
+            items={tabItems}
+            value={tab}
+            onChange={setTab}
+          />
 
-        {userId && (
-          <div className="space-y-5">
-            <SegmentedTabs
-              label="Safety sections"
-              items={tabItems}
-              value={tab}
-              onChange={setTab}
-            />
-
-            {tab === 'report' && (
-              <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
-                <section className="space-y-4 rounded-3xl bg-[var(--tc-surface)] p-5 shadow-[var(--tc-shadow)] sm:p-6">
-                  <div className="flex items-center gap-3">
-                    <TactileIcon
-                      icon={ShieldWarningIcon}
-                      accent="neutral"
-                      size="md"
-                      className="text-[var(--accent-ink)]"
-                    />
-                    <div>
-                      <h2 className="text-base font-semibold text-[var(--tc-ink)] sm:text-lg">
-                        Report unsafe behavior
-                      </h2>
-                      <p className="text-xs text-[var(--tc-muted)]">
-                        Captures a frozen evidence snapshot at report time only.
-                      </p>
-                    </div>
-                  </div>
-
-                  <form
-                    onSubmit={submitReport}
-                    className="grid min-w-0 gap-3.5"
-                  >
-                    <div className="grid gap-3 sm:grid-cols-2">
-                      <label className="grid min-w-0 gap-1.5 text-xs font-semibold text-[var(--tc-muted)]">
-                        Target type
-                        <div className="relative">
-                          <select
-                            name="targetType"
-                            value={targetType}
-                            onChange={(e) =>
-                              setTargetType(e.target.value as ReportTargetType)
-                            }
-                            className="h-10 w-full min-w-0 appearance-none rounded-xl pl-3.5 pr-9 text-sm"
-                          >
-                            <option value="study_post">Study post</option>
-                            <option value="study_reply">Study reply</option>
-                            <option value="resource">Resource</option>
-                            <option value="tutor_profile">Tutor profile</option>
-                            <option value="tutoring_session">
-                              Tutoring session
-                            </option>
-                            <option value="session_message">
-                              Session message
-                            </option>
-                            <option value="whiteboard">Whiteboard</option>
-                          </select>
-                          <CaretDownIcon
-                            className="pointer-events-none absolute right-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--tc-faint)]"
-                            weight="bold"
-                          />
-                        </div>
-                      </label>
-
-                      <label className="grid min-w-0 gap-1.5 text-xs font-semibold text-[var(--tc-muted)]">
-                        Category
-                        <div className="relative">
-                          <select
-                            name="category"
-                            defaultValue="off_platform_solicitation"
-                            className="h-10 w-full min-w-0 appearance-none rounded-xl pl-3.5 pr-9 text-sm"
-                          >
-                            <option value="off_platform_solicitation">
-                              Off-platform solicitation
-                            </option>
-                            <option value="flirting_harassment">
-                              Flirting / harassment
-                            </option>
-                            <option value="off_topic_dating">
-                              Off-topic dating
-                            </option>
-                            <option value="inappropriate_media">
-                              Inappropriate media
-                            </option>
-                            <option value="academic_dishonesty">
-                              Academic dishonesty
-                            </option>
-                            <option value="spam">Spam</option>
-                          </select>
-                          <CaretDownIcon
-                            className="pointer-events-none absolute right-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--tc-faint)]"
-                            weight="bold"
-                          />
-                        </div>
-                      </label>
-                    </div>
-
-                    <label className="grid gap-1.5 text-xs font-semibold text-[var(--tc-muted)]">
-                      Details
-                      <textarea
-                        name="details"
-                        rows={4}
-                        maxLength={2000}
-                        placeholder="Describe what happened..."
-                        className="rounded-2xl px-3.5 py-2.5 text-sm"
-                      />
-                    </label>
-
-                    {showTargetFields && (
-                      <div className="grid gap-3 rounded-2xl bg-[var(--tc-subtle)]/75 p-3.5 sm:grid-cols-2">
-                        {targetOptions.length > 0 && (
-                          <label className="grid min-w-0 gap-1.5 text-xs font-semibold text-[var(--tc-muted)]">
-                            Quick-fill recent item
-                            <div className="relative">
-                              <select
-                                aria-label="Quick-fill recent item"
-                                value={
-                                  targetOptions.find(
-                                    (o) =>
-                                      o.targetType === targetType &&
-                                      o.targetId === targetId,
-                                  )?.key ?? ''
-                                }
-                                onChange={(e) => {
-                                  const picked = targetOptions.find(
-                                    (o) => o.key === e.target.value,
-                                  );
-                                  if (!picked) return;
-                                  setTargetType(picked.targetType);
-                                  setTargetId(picked.targetId);
-                                }}
-                                className="h-10 w-full min-w-0 appearance-none rounded-xl bg-[var(--tc-surface)] pl-3.5 pr-9 text-sm"
-                              >
-                                <option value="">
-                                  Select recent item (optional)…
-                                </option>
-                                {targetOptions.map((o) => (
-                                  <option key={o.key} value={o.key}>
-                                    {o.label}
-                                  </option>
-                                ))}
-                              </select>
-                              <CaretDownIcon
-                                className="pointer-events-none absolute right-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--tc-faint)]"
-                                weight="bold"
-                              />
-                            </div>
-                          </label>
-                        )}
-
-                        <label className="grid min-w-0 gap-1.5 text-xs font-semibold text-[var(--tc-muted)]">
-                          Target ID
-                          <input
-                            name="targetId"
-                            value={targetId}
-                            onChange={(e) => setTargetId(e.target.value)}
-                            placeholder="Enter or pick target ID"
-                            className="h-10 rounded-xl bg-[var(--tc-surface)] px-3.5 text-sm"
-                          />
-                        </label>
-                      </div>
-                    )}
-
-                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                      <button
-                        type="button"
-                        onClick={() => setShowTargetFields((v) => !v)}
-                        className="text-xs font-medium text-[var(--accent-ink)] underline-offset-4 hover:underline"
-                      >
-                        {showTargetFields
-                          ? 'Hide target ID options'
-                          : 'Link recent item or target ID (optional)'}
-                      </button>
-                      <Button type="submit">Submit report</Button>
-                    </div>
-                  </form>
-                </section>
-
-                <aside className="space-y-4 rounded-3xl bg-[var(--tc-surface)] p-5 shadow-[var(--tc-shadow)]">
-                  <h2 className="text-sm font-semibold text-[var(--tc-ink)]">
-                    Report review &amp; privacy
-                  </h2>
-                  <div className="space-y-2.5 text-xs leading-relaxed text-[var(--tc-muted)]">
-                    <p className="rounded-2xl bg-[var(--tc-subtle)] p-3.5">
-                      Reports capture an immutable evidence snapshot at the time
-                      you submit so moderators review accurate context.
-                    </p>
-                    <p className="rounded-2xl bg-[var(--tc-subtle)] p-3.5">
-                      Personal notices and account blocks stay private. Check
-                      the{' '}
-                      <strong className="text-[var(--tc-ink)]">
-                        My notices
-                      </strong>{' '}
-                      tab for any strikes on your account.
-                    </p>
-                  </div>
-                </aside>
-              </div>
-            )}
-
-            {tab === 'notices' && (
+          {tab === 'report' && (
+            <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
               <section className="space-y-4 rounded-3xl bg-[var(--tc-surface)] p-5 shadow-[var(--tc-shadow)] sm:p-6">
                 <div className="flex items-center gap-3">
                   <TactileIcon
-                    icon={ClipboardTextIcon}
+                    icon={ShieldWarningIcon}
                     accent="neutral"
                     size="md"
                     className="text-[var(--accent-ink)]"
                   />
-                  <h2 className="text-base font-semibold text-[var(--tc-ink)] sm:text-lg">
-                    Your moderation notices
-                  </h2>
+                  <div>
+                    <h2 className="text-base font-semibold text-[var(--tc-ink)] sm:text-lg">
+                      Report unsafe behavior
+                    </h2>
+                    <p className="text-xs text-[var(--tc-muted)]">
+                      Captures a frozen evidence snapshot at report time only.
+                    </p>
+                  </div>
                 </div>
-                {strikes.length > 0 ? (
-                  <div className="grid gap-3 md:grid-cols-2">
-                    {strikes.map((s) => (
+
+                <form onSubmit={submitReport} className="grid min-w-0 gap-3.5">
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <SelectMenu
+                      label="Target type"
+                      name="targetType"
+                      value={targetType}
+                      onValueChange={(next) =>
+                        setTargetType(next as ReportTargetType)
+                      }
+                      options={[
+                        { value: 'study_post', label: 'Study post' },
+                        { value: 'study_reply', label: 'Study reply' },
+                        { value: 'resource', label: 'Resource' },
+                        { value: 'tutor_profile', label: 'Tutor profile' },
+                        {
+                          value: 'tutoring_session',
+                          label: 'Tutoring session',
+                        },
+                        {
+                          value: 'session_message',
+                          label: 'Session message',
+                        },
+                        { value: 'whiteboard', label: 'Whiteboard' },
+                      ]}
+                    />
+
+                    <SelectMenu
+                      label="Category"
+                      name="category"
+                      defaultValue="off_platform_solicitation"
+                      options={[
+                        {
+                          value: 'off_platform_solicitation',
+                          label: 'Off-platform solicitation',
+                        },
+                        {
+                          value: 'flirting_harassment',
+                          label: 'Flirting / harassment',
+                        },
+                        {
+                          value: 'off_topic_dating',
+                          label: 'Off-topic dating',
+                        },
+                        {
+                          value: 'inappropriate_media',
+                          label: 'Inappropriate media',
+                        },
+                        {
+                          value: 'academic_dishonesty',
+                          label: 'Academic dishonesty',
+                        },
+                        { value: 'spam', label: 'Spam' },
+                      ]}
+                    />
+                  </div>
+
+                  <label className="grid gap-1.5 text-xs font-semibold text-[var(--tc-muted)]">
+                    Details
+                    <textarea
+                      name="details"
+                      rows={4}
+                      maxLength={2000}
+                      placeholder="Describe what happened..."
+                      className="rounded-2xl px-3.5 py-2.5 text-sm"
+                    />
+                  </label>
+
+                  {showTargetFields && (
+                    <div className="grid gap-3 rounded-2xl bg-[var(--tc-subtle)]/75 p-3.5 sm:grid-cols-2">
+                      {targetOptions.length > 0 && (
+                        <SelectMenu
+                          label="Quick-fill recent item"
+                          ariaLabel="Quick-fill recent item"
+                          placeholder="Select recent item (optional)…"
+                          triggerClassName="bg-[var(--tc-surface)]"
+                          value={
+                            targetOptions.find(
+                              (o) =>
+                                o.targetType === targetType &&
+                                o.targetId === targetId,
+                            )?.key ?? ''
+                          }
+                          onValueChange={(next) => {
+                            const picked = targetOptions.find(
+                              (o) => o.key === next,
+                            );
+                            if (!picked) return;
+                            setTargetType(picked.targetType);
+                            setTargetId(picked.targetId);
+                          }}
+                          options={[
+                            {
+                              value: '',
+                              label: 'Select recent item (optional)…',
+                            },
+                            ...targetOptions.map((o) => ({
+                              value: o.key,
+                              label: o.label,
+                            })),
+                          ]}
+                        />
+                      )}
+
+                      <label className="grid min-w-0 gap-1.5 text-xs font-semibold text-[var(--tc-muted)]">
+                        Target ID
+                        <input
+                          name="targetId"
+                          value={targetId}
+                          onChange={(e) => setTargetId(e.target.value)}
+                          placeholder="Enter or pick target ID"
+                          className="h-10 rounded-xl bg-[var(--tc-surface)] px-3.5 text-sm"
+                        />
+                      </label>
+                    </div>
+                  )}
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setShowTargetFields((v) => !v)}
+                      className="text-xs font-medium text-[var(--accent-ink)] underline-offset-4 hover:underline"
+                    >
+                      {showTargetFields
+                        ? 'Hide target ID options'
+                        : 'Link recent item or target ID (optional)'}
+                    </button>
+                    <Button type="submit">Submit report</Button>
+                  </div>
+                </form>
+              </section>
+
+              <aside className="space-y-4 rounded-3xl bg-[var(--tc-surface)] p-5 shadow-[var(--tc-shadow)]">
+                <h2 className="text-sm font-semibold text-[var(--tc-ink)]">
+                  Report review &amp; privacy
+                </h2>
+                <div className="space-y-2.5 text-xs leading-relaxed text-[var(--tc-muted)]">
+                  <p className="rounded-2xl bg-[var(--tc-subtle)] p-3.5">
+                    Reports capture an immutable evidence snapshot at the time
+                    you submit so moderators review accurate context.
+                  </p>
+                  <p className="rounded-2xl bg-[var(--tc-subtle)] p-3.5">
+                    Personal notices and account blocks stay private. Check the{' '}
+                    <strong className="text-[var(--tc-ink)]">My notices</strong>{' '}
+                    tab for any strikes on your account.
+                  </p>
+                </div>
+              </aside>
+            </div>
+          )}
+
+          {tab === 'notices' && (
+            <section className="space-y-4 rounded-3xl bg-[var(--tc-surface)] p-5 shadow-[var(--tc-shadow)] sm:p-6">
+              <div className="flex items-center gap-3">
+                <TactileIcon
+                  icon={ClipboardTextIcon}
+                  accent="neutral"
+                  size="md"
+                  className="text-[var(--accent-ink)]"
+                />
+                <h2 className="text-base font-semibold text-[var(--tc-ink)] sm:text-lg">
+                  Your moderation notices
+                </h2>
+              </div>
+              {strikes.length > 0 ? (
+                <div className="grid gap-3 md:grid-cols-2">
+                  {strikes.map((s) => (
+                    <div
+                      key={s.id}
+                      className="rounded-2xl bg-[var(--tc-subtle)] p-4 text-xs"
+                    >
+                      <p className="inline-flex items-center gap-1.5 font-semibold text-[var(--tc-ink)]">
+                        <span className="h-1.5 w-1.5 rounded-full bg-[#D97706] dark:bg-[#FBBF24]" />
+                        <span>{s.level}</span>
+                      </p>
+                      <p className="mt-1 text-[var(--tc-muted)]">{s.reason}</p>
+                      <p className="tc-meta-mono mt-1 text-[11px] text-[var(--tc-faint)]">
+                        {formatManila(s.createdAt)}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="rounded-2xl border border-dashed border-[var(--tc-dashed)] bg-[var(--tc-subtle)]/50 p-5 text-xs text-[var(--tc-muted)]">
+                  No moderation strikes on your account.
+                </div>
+              )}
+            </section>
+          )}
+
+          {tab === 'admin' && isAdmin && (
+            <div className="space-y-5">
+              {analytics && (
+                <section
+                  className="space-y-4 rounded-3xl bg-[var(--tc-surface)] p-5 shadow-[var(--tc-shadow)] sm:p-6"
+                  aria-label="Admin analytics"
+                >
+                  <div className="flex items-center gap-3">
+                    <TactileIcon
+                      icon={ChartBarIcon}
+                      accent="neutral"
+                      size="md"
+                      className="text-[var(--accent-ink)]"
+                    />
+                    <h2 className="text-base font-semibold text-[var(--tc-ink)] sm:text-lg">
+                      Admin Analytics Dashboard
+                    </h2>
+                  </div>
+                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                    {metricTiles.map((tile) => (
                       <div
-                        key={s.id}
-                        className="rounded-2xl bg-[var(--tc-subtle)] p-4 text-xs"
+                        key={tile.label}
+                        className="rounded-2xl bg-[var(--tc-subtle)] p-4"
                       >
-                        <p className="inline-flex items-center gap-1.5 font-semibold text-[var(--tc-ink)]">
-                          <span className="h-1.5 w-1.5 rounded-full bg-[#D97706] dark:bg-[#FBBF24]" />
-                          <span>{s.level}</span>
+                        <p className="text-xs font-medium text-[var(--tc-muted)]">
+                          {tile.label}
                         </p>
-                        <p className="mt-1 text-[var(--tc-muted)]">
-                          {s.reason}
-                        </p>
-                        <p className="tc-meta-mono mt-1 text-[11px] text-[var(--tc-faint)]">
-                          {formatManila(s.createdAt)}
+                        <p className="tc-meta-mono mt-1 text-2xl font-bold text-[var(--tc-ink)]">
+                          {tile.value}
                         </p>
                       </div>
                     ))}
                   </div>
-                ) : (
-                  <div className="rounded-2xl border border-dashed border-[var(--tc-dashed)] bg-[var(--tc-subtle)]/50 p-5 text-xs text-[var(--tc-muted)]">
-                    No moderation strikes on your account.
-                  </div>
+                </section>
+              )}
+
+              <section className="space-y-4 rounded-3xl bg-[var(--tc-surface)] p-5 shadow-[var(--tc-shadow)] sm:p-6">
+                <h2 className="text-base font-semibold text-[var(--tc-ink)] sm:text-lg">
+                  Content Reports Queue
+                </h2>
+                {reports.map((r) => (
+                  <article
+                    key={r.id}
+                    className="space-y-3 rounded-2xl bg-[var(--tc-subtle)] p-4 sm:p-5"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="inline-flex items-center gap-2 text-sm font-semibold text-[var(--tc-ink)]">
+                        <span
+                          className={`h-1.5 w-1.5 rounded-full ${reportStatusDot(r.status)}`}
+                        />
+                        <span>
+                          {r.targetType} ({r.category}) · {r.status}
+                        </span>
+                      </p>
+                    </div>
+                    {r.details && (
+                      <p className="text-sm text-[var(--tc-muted)]">
+                        {r.details}
+                      </p>
+                    )}
+                    <details className="rounded-2xl border border-[var(--tc-border)] bg-[var(--tc-surface)] px-3.5 py-2.5">
+                      <summary className="cursor-pointer text-xs font-medium text-[var(--tc-muted)]">
+                        View raw evidence
+                      </summary>
+                      <pre className="tc-meta-mono mt-2 overflow-x-auto text-xs text-[var(--tc-ink)]">
+                        {JSON.stringify(r.evidenceSnapshot, null, 2)}
+                      </pre>
+                    </details>
+                    {(r.status === 'open' || r.status === 'reviewing') && (
+                      <form
+                        onSubmit={(e) => void resolveReport(r.id, e)}
+                        className="grid gap-3 pt-1"
+                      >
+                        <div className="flex flex-wrap gap-2">
+                          <SelectMenu
+                            ariaLabel="Report status"
+                            srOnlyLabel
+                            name="status"
+                            defaultValue="actioned"
+                            className="w-36"
+                            triggerClassName="bg-[var(--tc-surface)]"
+                            options={[
+                              { value: 'reviewing', label: 'Reviewing' },
+                              { value: 'actioned', label: 'Actioned' },
+                              { value: 'dismissed', label: 'Dismissed' },
+                            ]}
+                          />
+                          <input
+                            name="resolutionNote"
+                            placeholder="Resolution note"
+                            className="h-10 min-w-[200px] flex-1 rounded-xl bg-[var(--tc-surface)] px-3.5 text-sm"
+                          />
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                          <input
+                            name="strikeUserId"
+                            placeholder="Optional strike user ID"
+                            className="h-10 min-w-[180px] rounded-xl bg-[var(--tc-surface)] px-3.5 text-sm"
+                          />
+                          <SelectMenu
+                            ariaLabel="Strike level"
+                            srOnlyLabel
+                            name="strikeLevel"
+                            defaultValue="warning"
+                            className="w-44"
+                            triggerClassName="bg-[var(--tc-surface)]"
+                            options={[
+                              { value: 'warning', label: 'Warning' },
+                              { value: 'mute_48h', label: 'Mute 48h' },
+                              {
+                                value: 'booking_pause_7d',
+                                label: 'Booking pause 7d',
+                              },
+                              { value: 'suspension', label: 'Suspension' },
+                            ]}
+                          />
+                          <input
+                            name="strikeReason"
+                            placeholder="Strike reason"
+                            className="h-10 min-w-[200px] flex-1 rounded-xl bg-[var(--tc-surface)] px-3.5 text-sm"
+                          />
+                        </div>
+                        <div className="flex justify-end">
+                          <Button type="submit" size="sm">
+                            Update report
+                          </Button>
+                        </div>
+                      </form>
+                    )}
+                  </article>
+                ))}
+                {reports.length === 0 && (
+                  <p className="text-xs text-[var(--tc-muted)]">
+                    No content reports.
+                  </p>
                 )}
               </section>
-            )}
+            </div>
+          )}
+        </div>
+      )}
 
-            {tab === 'admin' && isAdmin && (
-              <div className="space-y-5">
-                {analytics && (
-                  <section
-                    className="space-y-4 rounded-3xl bg-[var(--tc-surface)] p-5 shadow-[var(--tc-shadow)] sm:p-6"
-                    aria-label="Admin analytics"
-                  >
-                    <div className="flex items-center gap-3">
-                      <TactileIcon
-                        icon={ChartBarIcon}
-                        accent="neutral"
-                        size="md"
-                        className="text-[var(--accent-ink)]"
-                      />
-                      <h2 className="text-base font-semibold text-[var(--tc-ink)] sm:text-lg">
-                        Admin Analytics Dashboard
-                      </h2>
-                    </div>
-                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                      {metricTiles.map((tile) => (
-                        <div
-                          key={tile.label}
-                          className="rounded-2xl bg-[var(--tc-subtle)] p-4"
-                        >
-                          <p className="text-xs font-medium text-[var(--tc-muted)]">
-                            {tile.label}
-                          </p>
-                          <p className="tc-meta-mono mt-1 text-2xl font-bold text-[var(--tc-ink)]">
-                            {tile.value}
-                          </p>
-                        </div>
-                      ))}
-                    </div>
-                  </section>
-                )}
-
-                <section className="space-y-4 rounded-3xl bg-[var(--tc-surface)] p-5 shadow-[var(--tc-shadow)] sm:p-6">
-                  <h2 className="text-base font-semibold text-[var(--tc-ink)] sm:text-lg">
-                    Content Reports Queue
-                  </h2>
-                  {reports.map((r) => (
-                    <article
-                      key={r.id}
-                      className="space-y-3 rounded-2xl bg-[var(--tc-subtle)] p-4 sm:p-5"
-                    >
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <p className="inline-flex items-center gap-2 text-sm font-semibold text-[var(--tc-ink)]">
-                          <span
-                            className={`h-1.5 w-1.5 rounded-full ${reportStatusDot(r.status)}`}
-                          />
-                          <span>
-                            {r.targetType} ({r.category}) · {r.status}
-                          </span>
-                        </p>
-                      </div>
-                      {r.details && (
-                        <p className="text-sm text-[var(--tc-muted)]">
-                          {r.details}
-                        </p>
-                      )}
-                      <details className="rounded-2xl border border-[var(--tc-border)] bg-[var(--tc-surface)] px-3.5 py-2.5">
-                        <summary className="cursor-pointer text-xs font-medium text-[var(--tc-muted)]">
-                          View raw evidence
-                        </summary>
-                        <pre className="tc-meta-mono mt-2 overflow-x-auto text-xs text-[var(--tc-ink)]">
-                          {JSON.stringify(r.evidenceSnapshot, null, 2)}
-                        </pre>
-                      </details>
-                      {(r.status === 'open' || r.status === 'reviewing') && (
-                        <form
-                          onSubmit={(e) => void resolveReport(r.id, e)}
-                          className="grid gap-3 pt-1"
-                        >
-                          <div className="flex flex-wrap gap-2">
-                            <select
-                              name="status"
-                              defaultValue="actioned"
-                              className="h-10 rounded-xl bg-[var(--tc-surface)] px-3.5 text-sm"
-                            >
-                              <option value="reviewing">Reviewing</option>
-                              <option value="actioned">Actioned</option>
-                              <option value="dismissed">Dismissed</option>
-                            </select>
-                            <input
-                              name="resolutionNote"
-                              placeholder="Resolution note"
-                              className="h-10 min-w-[200px] flex-1 rounded-xl bg-[var(--tc-surface)] px-3.5 text-sm"
-                            />
-                          </div>
-                          <div className="flex flex-wrap gap-2">
-                            <input
-                              name="strikeUserId"
-                              placeholder="Optional strike user ID"
-                              className="h-10 min-w-[180px] rounded-xl bg-[var(--tc-surface)] px-3.5 text-sm"
-                            />
-                            <select
-                              name="strikeLevel"
-                              defaultValue="warning"
-                              className="h-10 rounded-xl bg-[var(--tc-surface)] px-3.5 text-sm"
-                            >
-                              <option value="warning">Warning</option>
-                              <option value="mute_48h">Mute 48h</option>
-                              <option value="booking_pause_7d">
-                                Booking pause 7d
-                              </option>
-                              <option value="suspension">Suspension</option>
-                            </select>
-                            <input
-                              name="strikeReason"
-                              placeholder="Strike reason"
-                              className="h-10 min-w-[200px] flex-1 rounded-xl bg-[var(--tc-surface)] px-3.5 text-sm"
-                            />
-                          </div>
-                          <div className="flex justify-end">
-                            <Button type="submit" size="sm">
-                              Update report
-                            </Button>
-                          </div>
-                        </form>
-                      )}
-                    </article>
-                  ))}
-                  {reports.length === 0 && (
-                    <p className="text-xs text-[var(--tc-muted)]">
-                      No content reports.
-                    </p>
-                  )}
-                </section>
-              </div>
-            )}
-          </div>
-        )}
-
-        {notice && (
-          <p
-            role="status"
-            className="text-xs font-medium text-[var(--tc-muted)]"
-          >
-            {notice}
-          </p>
-        )}
-      </main>
-    </div>
+      {notice && (
+        <p role="status" className="text-xs font-medium text-[var(--tc-muted)]">
+          {notice}
+        </p>
+      )}
+    </AppShell>
   );
 }

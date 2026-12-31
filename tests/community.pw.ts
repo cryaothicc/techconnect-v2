@@ -197,14 +197,13 @@ async function mockCommunityApi(page: Page) {
   });
 }
 
-test('resource hub shows pinned announcements and increments download count', async ({
+test('resource hub shows approved resources and increments download count', async ({
   page,
 }) => {
   await mockCommunityApi(page);
   await page.evaluate(() => {});
   await page.goto('/resources');
 
-  await expect(page.getByText('[Pinned] Exam Schedule')).toBeVisible();
   await expect(page.getByText('Pointers Reviewer PDF')).toBeVisible();
   await page.evaluate(() => {
     window.open = () => null;
@@ -215,12 +214,13 @@ test('resource hub shows pinned announcements and increments download count', as
   ).toBeVisible();
 });
 
-test('subject commons warns on off-platform links and shows tutor invite on accepted answer', async ({
+test('subject commons shows pinned announcements, warns on off-platform links, and shows tutor invite on accepted answer', async ({
   page,
 }) => {
   await mockCommunityApi(page);
   await page.goto('/commons');
 
+  await expect(page.getByText('[Pinned] Exam Schedule')).toBeVisible();
   await expect(page.getByText('Pa-help po sa recursion')).toBeVisible();
   await expect(
     page.getByText(
@@ -242,10 +242,10 @@ test('subject commons warns on off-platform links and shows tutor invite on acce
 test('real API and PostgreSQL persist pinned announcements and commons posts', async ({
   page,
 }) => {
-  await page.goto('/resources');
+  await page.goto('/commons');
   await expect(page.getByText('[Pinned] CIT Orientation')).toBeVisible();
 
-  await page.goto('/commons');
+  await page.getByRole('button', { name: 'New post' }).click();
   await page.getByLabel('Post title').fill('SQL indexing question');
   await page
     .getByLabel('Post details')

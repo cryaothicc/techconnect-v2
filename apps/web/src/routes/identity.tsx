@@ -8,7 +8,7 @@ import type {
   VerificationSummary,
 } from '@techconnect/contracts';
 import { type FormEvent, useEffect, useState } from 'react';
-import { AppHeader } from '../components/app-header';
+import { AppShell } from '../components/app-shell';
 import { BrandMark } from '../components/ui/brand-mark';
 import { Button } from '../components/ui/button';
 import { api } from '../lib/api';
@@ -213,9 +213,8 @@ function IdentityPage() {
   }
 
   return (
-    <div className="min-h-screen">
-      <AppHeader isTutor={me?.roles.includes('tutor')} />
-      <main className="mx-auto w-full max-w-4xl space-y-6 px-4 pb-24 pt-5 sm:px-6 md:py-8">
+    <AppShell isTutor={me?.roles.includes('tutor')}>
+      <div className="mx-auto w-full max-w-4xl space-y-6">
         <header className="flex items-center gap-3.5">
           <BrandMark className="h-9 w-9" />
           <div>
@@ -625,7 +624,7 @@ function IdentityPage() {
             )}
           </section>
         )}
-      </main>
-    </div>
+      </div>
+    </AppShell>
   );
 }

@@ -73,6 +73,7 @@ export default function BoardCanvas({
   const saving = useRef(false);
   const mountedChanges = useRef(0);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [grid, setGrid] = useState(initial.grid);
   const [canUndo, setCanUndo] = useState(false);
   const [canRedo, setCanRedo] = useState(false);
@@ -81,6 +82,19 @@ export default function BoardCanvas({
   const loadRef = useRef(load);
   saveRef.current = save;
   loadRef.current = load;
+
+  function showNotice(text: string, autoHideMs?: number) {
+    if (noticeTimer.current) {
+      clearTimeout(noticeTimer.current);
+      noticeTimer.current = null;
+    }
+    setNotice(text);
+    if (autoHideMs) {
+      noticeTimer.current = setTimeout(() => {
+        setNotice('');
+      }, autoHideMs);
+    }
+  }
 
   function syncHistoryFlags() {
     setCanUndo(history.current.length > 0);
@@ -116,10 +130,13 @@ export default function BoardCanvas({
     try {
       version.current = await saveRef.current(snapshot, version.current);
       dirty.current = scene.current !== snapshot;
-      setNotice(dirty.current ? 'Saving…' : 'Saved.');
+      showNotice(
+        dirty.current ? 'Saving…' : 'Saved.',
+        dirty.current ? undefined : 2600,
+      );
       if (dirty.current) timer.current = setTimeout(() => void flush(), 700);
     } catch {
-      setNotice(
+      showNotice(
         'Save failed or another participant changed the board. Reload to resolve.',
       );
     } finally {
@@ -137,7 +154,7 @@ export default function BoardCanvas({
     }
     scene.current = next;
     dirty.current = true;
-    setNotice('Saving…');
+    showNotice('Saving…');
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(() => void flush(), 700);
   }
@@ -175,9 +192,9 @@ export default function BoardCanvas({
       syncHistoryFlags();
       scene.current = { elements: board.elements, grid: board.grid };
       apply(scene.current);
-      setNotice('Reloaded.');
+      showNotice('Reloaded.', 2400);
     } catch {
-      setNotice('Could not reload.');
+      showNotice('Could not reload.', 3600);
     }
   }
 
@@ -191,27 +208,29 @@ export default function BoardCanvas({
   useEffect(
     () => () => {
       if (timer.current) clearTimeout(timer.current);
+      if (noticeTimer.current) clearTimeout(noticeTimer.current);
     },
     [],
   );
 
   return (
     <section
-      className="relative h-full w-full overflow-hidden bg-[var(--tc-surface)]"
+      className="tc-board-stage relative h-full w-full overflow-hidden p-2 sm:p-3"
       aria-label="Whiteboard"
     >
       {notice ? (
-        <span
+        <div
           role="status"
-          className="pointer-events-none absolute right-3 top-3 z-20 rounded-full border border-[var(--tc-border)] bg-[var(--tc-surface)]/95 px-2.5 py-1 text-[11px] font-medium text-[var(--tc-muted)] shadow-sm backdrop-blur-sm"
+          className="pointer-events-none fixed bottom-20 left-4 z-40 inline-flex items-center gap-2 rounded-full border border-[var(--tc-border)] bg-[var(--tc-surface)]/95 px-3 py-1.5 text-xs font-medium text-[var(--tc-ink)] shadow-lg backdrop-blur-sm animate-in fade-in slide-in-from-bottom-1 duration-150 motion-reduce:animate-none lg:bottom-5"
         >
-          {notice}
-        </span>
+          <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent)]" />
+          <span>{notice}</span>
+        </div>
       ) : (
         <p role="status" className="sr-only" />
       )}
 
-      <div className="h-full w-full">
+      <div className="h-full w-full overflow-hidden rounded-2xl border border-[var(--tc-border)] bg-[var(--tc-surface)] shadow-sm">
         {ExcalidrawComp ? (
           <ExcalidrawComp
             excalidrawAPI={(value) => {

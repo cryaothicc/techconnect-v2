@@ -11,11 +11,13 @@ export type DirectoryTutor = TutorCardModel & {
 export function TutorCard({
   tutor,
   selected,
+  onInspect,
   onBook,
   onToggleFavorite,
 }: {
   tutor: DirectoryTutor;
   selected: boolean;
+  onInspect: (tutor: DirectoryTutor) => void;
   onBook: (tutor: DirectoryTutor) => void;
   onToggleFavorite: (tutor: DirectoryTutor) => void;
 }) {
@@ -46,17 +48,22 @@ export function TutorCard({
           : 'flex h-full flex-col rounded-3xl border border-transparent bg-[var(--tc-surface)] p-5 shadow-[var(--tc-shadow)] transition-all duration-200 hover:-translate-y-0.5 hover:border-[var(--accent)]/30 motion-reduce:transition-none motion-reduce:hover:translate-y-0'
       }
     >
-      <div className="space-y-3.5">
+      <button
+        type="button"
+        onClick={() => onInspect(tutor)}
+        aria-label={`View ${tutor.displayName} details`}
+        className="group block space-y-3.5 text-left focus-visible:outline-none"
+      >
         <div className="flex items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-3">
             <div
               aria-hidden="true"
-              className="grid h-12 w-12 shrink-0 place-items-center rounded-[14px] border border-[var(--tc-border)] bg-[var(--accent-soft)] text-sm font-bold text-[var(--tc-ink)]"
+              className="grid h-12 w-12 shrink-0 place-items-center rounded-[14px] border border-[var(--tc-border)] bg-[var(--accent-soft)] text-sm font-bold text-[var(--tc-ink)] transition-colors group-hover:border-[var(--accent)]/40"
             >
               <span>{initials(tutor.displayName)}</span>
             </div>
             <div className="min-w-0">
-              <h2 className="truncate text-base font-semibold text-[var(--tc-ink)]">
+              <h2 className="truncate text-base font-semibold text-[var(--tc-ink)] group-hover:text-[var(--accent-ink)]">
                 {tutor.displayName}
               </h2>
               <p className="text-xs text-[var(--tc-muted)]">
@@ -115,7 +122,7 @@ export function TutorCard({
             </span>
           )}
         </div>
-      </div>
+      </button>
 
       <div className="mt-auto flex items-center gap-2 pt-4">
         <Button

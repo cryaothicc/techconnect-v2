@@ -122,7 +122,7 @@ test('topic-first discovery, private favorites, pagination and booking', async (
     .getByLabel('Start (Asia/Manila, scheduled only)')
     .fill('2027-01-10T09:00');
   await page.getByLabel('I confirm the honor code.').check();
-  await page.getByRole('button', { name: 'Submit booking' }).click();
+  await page.getByRole('button', { name: 'Send request' }).click();
   await expect(page.getByRole('status')).toContainText('Booking submitted');
   expect(mock.getBooking()).toMatchObject({
     topicTitle: 'Loops',
@@ -178,7 +178,7 @@ test('real API and PostgreSQL support discovery and booking', async ({
     .getByLabel('Start (Asia/Manila, scheduled only)')
     .fill(date + 'T10:00');
   await page.getByLabel('I confirm the honor code.').check();
-  await page.getByRole('button', { name: 'Submit booking' }).click();
+  await page.getByRole('button', { name: 'Send request' }).click();
   await expect(page.getByRole('status')).toContainText('Booking submitted');
   await page.getByRole('link', { name: 'My bookings' }).click();
   await expect(
