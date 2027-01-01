@@ -259,47 +259,51 @@ export function CompletedSessionForms({
           Session log
         </h3>
         {!readOnly && (
-          <form onSubmit={onSaveLog} className="grid gap-2.5">
-            <label className="grid gap-1 text-[11px] font-semibold text-[var(--tc-muted)]">
-              Topics covered
-              <textarea
-                name="topicsCovered"
-                required
-                maxLength={2000}
-                rows={2}
-                className="rounded-xl bg-[var(--tc-subtle)] px-3 py-2 text-xs text-[var(--tc-ink)]"
-              />
-            </label>
-            <label className="grid gap-1 text-[11px] font-semibold text-[var(--tc-muted)]">
-              Accomplishments
-              <textarea
-                name="accomplishments"
-                maxLength={2000}
-                rows={2}
-                className="rounded-xl bg-[var(--tc-subtle)] px-3 py-2 text-xs text-[var(--tc-ink)]"
-              />
-            </label>
-            <label className="grid gap-1 text-[11px] font-semibold text-[var(--tc-muted)]">
-              Homework
-              <textarea
-                name="homework"
-                maxLength={2000}
-                rows={2}
-                className="rounded-xl bg-[var(--tc-subtle)] px-3 py-2 text-xs text-[var(--tc-ink)]"
-              />
-            </label>
-            <label className="grid gap-1 text-[11px] font-semibold text-[var(--tc-muted)]">
-              Next steps
-              <textarea
-                name="nextSteps"
-                maxLength={2000}
-                rows={2}
-                className="rounded-xl bg-[var(--tc-subtle)] px-3 py-2 text-xs text-[var(--tc-ink)]"
-              />
-            </label>
-            <Button type="submit" size="sm">
-              Save session log
-            </Button>
+          <form onSubmit={onSaveLog} className="grid gap-3">
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+              <label className="grid gap-1 text-[11px] font-semibold text-[var(--tc-muted)]">
+                Topics covered
+                <textarea
+                  name="topicsCovered"
+                  required
+                  maxLength={2000}
+                  rows={2}
+                  className="rounded-xl bg-[var(--tc-subtle)] px-3 py-2 text-xs text-[var(--tc-ink)]"
+                />
+              </label>
+              <label className="grid gap-1 text-[11px] font-semibold text-[var(--tc-muted)]">
+                Accomplishments
+                <textarea
+                  name="accomplishments"
+                  maxLength={2000}
+                  rows={2}
+                  className="rounded-xl bg-[var(--tc-subtle)] px-3 py-2 text-xs text-[var(--tc-ink)]"
+                />
+              </label>
+              <label className="grid gap-1 text-[11px] font-semibold text-[var(--tc-muted)]">
+                Homework
+                <textarea
+                  name="homework"
+                  maxLength={2000}
+                  rows={2}
+                  className="rounded-xl bg-[var(--tc-subtle)] px-3 py-2 text-xs text-[var(--tc-ink)]"
+                />
+              </label>
+              <label className="grid gap-1 text-[11px] font-semibold text-[var(--tc-muted)]">
+                Next steps
+                <textarea
+                  name="nextSteps"
+                  maxLength={2000}
+                  rows={2}
+                  className="rounded-xl bg-[var(--tc-subtle)] px-3 py-2 text-xs text-[var(--tc-ink)]"
+                />
+              </label>
+            </div>
+            <div className="flex justify-end">
+              <Button type="submit" size="sm">
+                Save session log
+              </Button>
+            </div>
           </form>
         )}
         {readOnly && logs.length === 0 && (
@@ -382,9 +386,11 @@ export function CompletedSessionForms({
                 className="rounded-xl bg-[var(--tc-subtle)] px-3 py-2 text-xs text-[var(--tc-ink)]"
               />
             </label>
-            <Button type="submit" size="sm">
-              Submit review
-            </Button>
+            <div className="flex justify-end">
+              <Button type="submit" size="sm">
+                Submit review
+              </Button>
+            </div>
           </form>
         ) : reviews.length > 0 ? (
           reviews.map((r) => (

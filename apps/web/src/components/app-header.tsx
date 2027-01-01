@@ -360,7 +360,7 @@ export function AppHeader({
     <>
       <header className="sticky top-0 z-30 bg-[var(--tc-bg)]/90 backdrop-blur-sm transition-colors duration-[var(--dur-med)] [transition-timing-function:var(--ease-ui)] md:pt-4">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6">
-          <Link to="/" className="group flex items-center gap-2.5">
+          <Link to="/" className="tc-logo-link group flex items-center gap-2.5">
             <BrandMark className="h-8 w-8 transition-transform duration-[var(--dur-fast)] [transition-timing-function:var(--ease-ui)] group-hover:scale-[1.03] motion-reduce:transition-none motion-reduce:group-hover:scale-100" />
             <span className="text-base font-semibold tracking-tight text-[var(--tc-ink)]">
               TechConnect

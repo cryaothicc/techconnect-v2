@@ -404,6 +404,46 @@
   animation: tc-pulse-ring 2.2s cubic-bezier(0.24, 0, 0.38, 1) infinite;
 }
 
+.tc-logo-eye {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+@keyframes tc-eye-blink {
+  0%,
+  12%,
+  26%,
+  100% {
+    transform: scaleY(1);
+  }
+  18% {
+    transform: scaleY(0.1);
+  }
+}
+
+.tc-logo-link:hover .tc-logo-eye {
+  animation: tc-eye-blink 1.6s var(--ease-ui) infinite;
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+::view-transition-old(root) {
+  z-index: 1;
+}
+
+::view-transition-new(root) {
+  z-index: 9999;
+}
+
+.tc-theme-transitioning,
+.tc-theme-transitioning * {
+  transition: none !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   body,
   .tc-spotlight-banner,
@@ -413,6 +453,7 @@
   }
 
   .tc-pulse-dot,
+  .tc-logo-link:hover .tc-logo-eye,
   .tc-live-glow-wrap::before,
   .tc-page-enter,
   .tc-panel-enter,

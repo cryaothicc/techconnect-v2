@@ -1,15 +1,19 @@
 import {
   ArrowBendUpLeftIcon,
+  ArrowDownIcon,
   ArrowLeftIcon,
+  ArrowUpIcon,
   ChatCircleDotsIcon,
   CheckCircleIcon,
+  DotsThreeIcon,
+  FlagIcon,
   MagnifyingGlassIcon,
   MegaphoneIcon,
   PlusIcon,
   PushPinIcon,
+  ShareNetworkIcon,
   ShieldCheckIcon,
   SidebarSimpleIcon,
-  ThumbsUpIcon,
   TrashIcon,
   WarningCircleIcon,
 } from '@phosphor-icons/react';
@@ -38,11 +42,169 @@ import { formatManila, read } from '../lib/marketplace-ui';
 export const Route = createFileRoute('/commons')({
   validateSearch: (
     search: Record<string, unknown>,
-  ): { compose?: 'announcement' } => ({
+  ): { compose?: 'announcement'; post?: string } => ({
     ...(search.compose === 'announcement' ? { compose: 'announcement' } : {}),
+    ...(typeof search.post === 'string' && search.post
+      ? { post: search.post }
+      : {}),
   }),
   component: CommonsPage,
 });
+
+function VotePill({
+  count,
+  upvoted,
+  downvoted,
+  disabled,
+  onUpvote,
+  onDownvote,
+}: {
+  count: number;
+  upvoted: boolean;
+  downvoted: boolean;
+  disabled?: boolean;
+  onUpvote: () => void;
+  onDownvote: () => void;
+}) {
+  const displayCount = count - (downvoted ? 1 : 0);
+  if (disabled) {
+    return (
+      <span className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[var(--tc-border)] bg-[var(--tc-surface)] px-3 text-xs font-medium text-[var(--tc-muted)]">
+        <ArrowUpIcon className="h-3.5 w-3.5" weight="regular" />
+        <span className="tc-meta-mono tabular-nums">{displayCount}</span>
+      </span>
+    );
+  }
+  return (
+    <div
+      className={
+        upvoted
+          ? 'inline-flex h-8 items-center rounded-full border border-[#234ED8]/30 bg-[#234ED8]/15 text-[#234ED8] transition-colors duration-[var(--dur-fast)] dark:border-[#557DF2]/35 dark:bg-[#557DF2]/20 dark:text-[#9CB6FF]'
+          : downvoted
+            ? 'inline-flex h-8 items-center rounded-full border border-[var(--tc-border)] bg-[var(--tc-subtle)] text-[var(--tc-ink)] transition-colors duration-[var(--dur-fast)]'
+            : 'inline-flex h-8 items-center rounded-full border border-[var(--tc-border)] bg-[var(--tc-surface)] text-[var(--tc-muted)] transition-colors duration-[var(--dur-fast)]'
+      }
+    >
+      <button
+        type="button"
+        aria-label="Upvote"
+        aria-pressed={upvoted}
+        onClick={onUpvote}
+        className="grid h-8 w-8 place-items-center rounded-l-full transition-colors duration-[var(--dur-fast)] hover:bg-black/5 dark:hover:bg-white/10"
+      >
+        <ArrowUpIcon
+          className="h-3.5 w-3.5"
+          weight={upvoted ? 'bold' : 'regular'}
+        />
+      </button>
+      <span className="tc-meta-mono min-w-[1.25rem] px-0.5 text-center text-xs font-semibold leading-none tabular-nums">
+        {displayCount}
+      </span>
+      <button
+        type="button"
+        aria-label="Downvote"
+        aria-pressed={downvoted}
+        onClick={onDownvote}
+        className="grid h-8 w-8 place-items-center rounded-r-full transition-colors duration-[var(--dur-fast)] hover:bg-black/5 dark:hover:bg-white/10"
+      >
+        <ArrowDownIcon
+          className="h-3.5 w-3.5"
+          weight={downvoted ? 'bold' : 'regular'}
+        />
+      </button>
+    </div>
+  );
+}
+
+function OverflowActionMenu({
+  targetType,
+  targetId,
+  canReport,
+  canDelete,
+  onDelete,
+}: {
+  targetType: 'study_post' | 'study_reply';
+  targetId: string;
+  canReport: boolean;
+  canDelete: boolean;
+  onDelete: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (event: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
+        setOpen(false);
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [open]);
+
+  if (!canReport && !canDelete) return null;
+
+  return (
+    <div ref={menuRef} className="relative">
+      <button
+        type="button"
+        aria-label="More actions"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+        className="grid h-8 w-8 place-items-center rounded-full border border-[var(--tc-border)] bg-[var(--tc-surface)] text-[var(--tc-muted)] transition-colors duration-[var(--dur-fast)] hover:border-[var(--accent)]/40 hover:text-[var(--tc-ink)]"
+      >
+        <DotsThreeIcon className="h-4 w-4" weight="bold" />
+      </button>
+      {open && (
+        <div
+          role="menu"
+          className="tc-dropdown-enter absolute right-0 top-full z-30 mt-1.5 w-36 rounded-2xl border border-[var(--tc-border)] bg-[var(--tc-surface)] p-1.5 shadow-xl"
+        >
+          {canReport && (
+            <Link
+              to="/safety"
+              search={{ targetType, targetId }}
+              role="menuitem"
+              onClick={() => setOpen(false)}
+              className="flex items-center gap-2 rounded-xl px-2.5 py-2 text-xs font-medium text-[var(--tc-ink)] transition-colors hover:bg-[var(--tc-subtle)]"
+            >
+              <FlagIcon
+                className="h-3.5 w-3.5 text-[var(--tc-muted)]"
+                weight="regular"
+              />
+              <span>Report</span>
+            </Link>
+          )}
+          {canDelete && (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setOpen(false);
+                onDelete();
+              }}
+              className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-medium text-[var(--tc-ink)] transition-colors hover:bg-[var(--tc-subtle)]"
+            >
+              <TrashIcon
+                className="h-3.5 w-3.5 text-[var(--tc-muted)]"
+                weight="regular"
+              />
+              <span>Delete</span>
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
 
 const SIDEBAR_STORAGE_KEY = 'tc_commons_sidebar_v2';
 const REPLY_PARENTS_STORAGE_KEY = 'tc_commons_reply_parents_v1';
@@ -91,7 +253,7 @@ const postTypeLabels: Record<StudyPostItem['postType'], string> = {
 };
 
 function CommonsPage() {
-  const { compose } = Route.useSearch();
+  const { compose, post: initialPostId } = Route.useSearch();
   const toast = useToast();
   const toastRef = useRef(toast);
   toastRef.current = toast;
@@ -110,7 +272,9 @@ function CommonsPage() {
   const [announcementOpen, setAnnouncementOpen] = useState(false);
   const [postModalOpen, setPostModalOpen] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(true);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(
+    initialPostId ?? null,
+  );
   const [thread, setThread] = useState<StudyPostThread | null>(null);
   const [replyParents, setReplyParents] = useState<
     Record<string, Record<string, string>>
@@ -118,6 +282,8 @@ function CommonsPage() {
   const [replyingToId, setReplyingToId] = useState<string | null>(null);
   const [replyDraft, setReplyDraft] = useState('');
   const [collapsedIds, setCollapsedIds] = useState<Record<string, boolean>>({});
+  const [downvotedIds, setDownvotedIds] = useState<Record<string, boolean>>({});
+  const replyBoxRef = useRef<HTMLTextAreaElement>(null);
   const [flagged, setFlagged] = useState<FlaggedCommonsItem[]>([]);
   const [invitePrompt, setInvitePrompt] = useState<{
     responderDisplayName: string;
@@ -435,6 +601,66 @@ function CommonsPage() {
 
   const isAdmin = Boolean(me?.roles.includes('admin'));
 
+  function shareThreadLink(postId: string) {
+    const shareUrl = `${window.location.origin}/commons?post=${encodeURIComponent(postId)}`;
+    void navigator.clipboard
+      ?.writeText(shareUrl)
+      .then(() => {
+        toast.success('Link copied');
+      })
+      .catch(() => {
+        toast.info('Link copied');
+      });
+  }
+
+  function voteTarget(
+    kind: 'post' | 'reply',
+    id: string,
+    currentlyUpvoted: boolean,
+    direction: 'up' | 'down',
+  ) {
+    const voteKey = `${kind}:${id}`;
+    if (direction === 'up') {
+      const nextHelpful = !currentlyUpvoted;
+      setDownvotedIds((prev) => ({ ...prev, [voteKey]: false }));
+      void run(
+        async () => {
+          const endpoint =
+            kind === 'post'
+              ? api.api.community.commons.posts[':id'].vote.$put({
+                  param: { id },
+                  json: { helpful: nextHelpful },
+                })
+              : api.api.community.commons.replies[':id'].vote.$put({
+                  param: { id },
+                  json: { helpful: nextHelpful },
+                });
+          await read(await endpoint);
+        },
+        nextHelpful ? 'Upvoted.' : 'Upvote removed.',
+      );
+      return;
+    }
+
+    const nextDown = !downvotedIds[voteKey];
+    setDownvotedIds((prev) => ({ ...prev, [voteKey]: nextDown }));
+    if (currentlyUpvoted && nextDown) {
+      void run(async () => {
+        const endpoint =
+          kind === 'post'
+            ? api.api.community.commons.posts[':id'].vote.$put({
+                param: { id },
+                json: { helpful: false },
+              })
+            : api.api.community.commons.replies[':id'].vote.$put({
+                param: { id },
+                json: { helpful: false },
+              });
+        await read(await endpoint);
+      }, 'Downvoted.');
+    }
+  }
+
   return (
     <AppShell roles={me?.roles}>
       <div className="flex flex-wrap items-start justify-between gap-4">
@@ -512,24 +738,19 @@ function CommonsPage() {
           </div>
 
           <article className="space-y-4 rounded-3xl border border-[var(--tc-border)] bg-[var(--tc-surface)] p-6 shadow-[var(--tc-shadow)] sm:p-7">
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="rounded-full bg-[var(--accent-soft)] px-3 py-1 font-semibold text-[var(--accent-ink)]">
-                  {thread.post.subjectName}
-                </span>
-                <span className="text-[var(--tc-muted)]">
-                  {postTypeLabels[thread.post.postType]}
-                </span>
-                {thread.post.acceptedReplyId && (
-                  <span className="inline-flex items-center gap-1.5 font-semibold text-[#15803D] dark:text-[#4ADE80]">
-                    <span className="h-1.5 w-1.5 rounded-full bg-[#16A34A] dark:bg-[#4ADE80]" />
-                    Solved
-                  </span>
-                )}
-              </div>
-              <span className="tc-meta-mono text-[var(--tc-faint)]">
-                {thread.post.helpfulCount} helpful
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <span className="rounded-full bg-[var(--accent-soft)] px-3 py-1 font-semibold text-[var(--accent-ink)]">
+                {thread.post.subjectName}
               </span>
+              <span className="text-[var(--tc-muted)]">
+                {postTypeLabels[thread.post.postType]}
+              </span>
+              {thread.post.acceptedReplyId && (
+                <span className="inline-flex items-center gap-1.5 font-semibold text-[#15803D] dark:text-[#4ADE80]">
+                  <span className="h-1.5 w-1.5 rounded-full bg-[#16A34A] dark:bg-[#4ADE80]" />
+                  Solved
+                </span>
+              )}
             </div>
 
             <div className="space-y-1">
@@ -568,75 +789,72 @@ function CommonsPage() {
               isAdmin ||
               thread.post.authorId === userId) && (
               <div className="flex flex-wrap items-center gap-2 border-t border-[var(--tc-border)]/70 pt-3.5">
-                {!isAdmin && thread.post.moderationStatus === 'approved' && (
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={() =>
-                      void run(
-                        async () => {
-                          await read(
-                            await api.api.community.commons.posts[
-                              ':id'
-                            ].vote.$put({
-                              param: { id: thread.post.id },
-                              json: { helpful: !thread.post.viewerVoted },
-                            }),
-                          );
-                        },
-                        thread.post.viewerVoted
-                          ? 'Helpful vote removed.'
-                          : 'Marked helpful.',
+                {thread.post.moderationStatus === 'approved' && (
+                  <VotePill
+                    count={thread.post.helpfulCount}
+                    upvoted={thread.post.viewerVoted}
+                    downvoted={Boolean(downvotedIds[`post:${thread.post.id}`])}
+                    disabled={isAdmin}
+                    onUpvote={() =>
+                      voteTarget(
+                        'post',
+                        thread.post.id,
+                        thread.post.viewerVoted,
+                        'up',
                       )
                     }
-                  >
-                    <ThumbsUpIcon
-                      className="h-3.5 w-3.5"
-                      weight={thread.post.viewerVoted ? 'fill' : 'regular'}
-                    />
-                    <span>
-                      {thread.post.viewerVoted ? 'Unmark helpful' : 'Helpful'} (
-                      {thread.post.helpfulCount})
-                    </span>
-                  </Button>
-                )}
-                {thread.post.moderationStatus === 'approved' &&
-                  thread.post.authorId !== userId &&
-                  !isAdmin && (
-                    <Link
-                      to="/safety"
-                      search={{
-                        targetType: 'study_post',
-                        targetId: thread.post.id,
-                      }}
-                      className="inline-flex h-9 items-center rounded-full border border-[var(--tc-border)] bg-[var(--tc-surface)] px-3.5 text-xs font-medium text-[var(--tc-muted)] transition-colors duration-[var(--dur-fast)] [transition-timing-function:var(--ease-ui)] hover:border-[var(--accent)]/40 hover:text-[var(--tc-ink)]"
-                    >
-                      Report
-                    </Link>
-                  )}
-                {(isAdmin || thread.post.authorId === userId) && (
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={() =>
-                      void run(async () => {
-                        await read(
-                          await api.api.community.commons.posts[':id'].$delete({
-                            param: { id: thread.post.id },
-                          }),
-                        );
-                        setSelectedId(null);
-                        setReplyingToId(null);
-                        setReplyDraft('');
-                      }, 'Study post deleted.')
+                    onDownvote={() =>
+                      voteTarget(
+                        'post',
+                        thread.post.id,
+                        thread.post.viewerVoted,
+                        'down',
+                      )
                     }
-                  >
-                    <TrashIcon className="h-3.5 w-3.5" weight="regular" />
-                    <span>Delete</span>
-                  </Button>
+                  />
                 )}
+                <button
+                  type="button"
+                  onClick={() => replyBoxRef.current?.focus()}
+                  aria-label={`${thread.replies.length} replies`}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[var(--tc-border)] bg-[var(--tc-surface)] px-3 text-xs font-medium text-[var(--tc-muted)] transition-colors duration-[var(--dur-fast)] hover:border-[var(--accent)]/40 hover:text-[var(--tc-ink)]"
+                >
+                  <ChatCircleDotsIcon className="h-3.5 w-3.5" weight="regular" />
+                  <span className="tc-meta-mono tabular-nums">
+                    {thread.replies.length}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  aria-label="Share"
+                  onClick={() => shareThreadLink(thread.post.id)}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[var(--tc-border)] bg-[var(--tc-surface)] px-3 text-xs font-medium text-[var(--tc-muted)] transition-colors duration-[var(--dur-fast)] hover:border-[var(--accent)]/40 hover:text-[var(--tc-ink)]"
+                >
+                  <ShareNetworkIcon className="h-3.5 w-3.5" weight="regular" />
+                  <span>Share</span>
+                </button>
+                <OverflowActionMenu
+                  targetType="study_post"
+                  targetId={thread.post.id}
+                  canReport={
+                    thread.post.moderationStatus === 'approved' &&
+                    thread.post.authorId !== userId &&
+                    !isAdmin
+                  }
+                  canDelete={isAdmin || thread.post.authorId === userId}
+                  onDelete={() =>
+                    void run(async () => {
+                      await read(
+                        await api.api.community.commons.posts[':id'].$delete({
+                          param: { id: thread.post.id },
+                        }),
+                      );
+                      setSelectedId(null);
+                      setReplyingToId(null);
+                      setReplyDraft('');
+                    }, 'Study post deleted.')
+                  }
+                />
               </div>
             )}
           </article>
@@ -676,6 +894,7 @@ function CommonsPage() {
                 <label className="grid gap-1.5 text-xs font-semibold text-[var(--tc-muted)]">
                   Add a reply
                   <textarea
+                    ref={replyBoxRef}
                     name="body"
                     required
                     minLength={2}
@@ -806,56 +1025,69 @@ function CommonsPage() {
                             </p>
                           )}
                         {(!isCollapsed || depth > 0) && (
-                          <div className="flex flex-wrap gap-2 pt-0.5">
-                            {!isAdmin && r.moderationStatus === 'approved' && (
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant="outline"
-                                onClick={() =>
-                                  void run(async () => {
-                                    await read(
-                                      await api.api.community.commons.replies[
-                                        ':id'
-                                      ].vote.$put({
-                                        param: { id: r.id },
-                                        json: { helpful: !r.viewerVoted },
-                                      }),
-                                    );
-                                  })
+                          <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                            {r.moderationStatus === 'approved' && (
+                              <VotePill
+                                count={r.helpfulCount}
+                                upvoted={r.viewerVoted}
+                                downvoted={Boolean(
+                                  downvotedIds[`reply:${r.id}`],
+                                )}
+                                disabled={isAdmin}
+                                onUpvote={() =>
+                                  voteTarget(
+                                    'reply',
+                                    r.id,
+                                    r.viewerVoted,
+                                    'up',
+                                  )
                                 }
-                              >
-                                <ThumbsUpIcon
-                                  className="h-3.5 w-3.5"
-                                  weight={r.viewerVoted ? 'fill' : 'regular'}
-                                />
-                                <span>
-                                  {r.viewerVoted ? 'Unmark helpful' : 'Helpful'}{' '}
-                                  ({r.helpfulCount})
-                                </span>
-                              </Button>
+                                onDownvote={() =>
+                                  voteTarget(
+                                    'reply',
+                                    r.id,
+                                    r.viewerVoted,
+                                    'down',
+                                  )
+                                }
+                              />
                             )}
                             {!isAdmin &&
                               thread.post.moderationStatus === 'approved' &&
                               r.moderationStatus === 'approved' && (
-                                <Button
+                                <button
                                   type="button"
-                                  size="sm"
-                                  variant={isReplyingHere ? 'tinted' : 'ghost'}
                                   onClick={() => {
                                     setReplyingToId((prev) =>
                                       prev === r.id ? null : r.id,
                                     );
                                     setReplyDraft('');
                                   }}
+                                  className={
+                                    isReplyingHere
+                                      ? 'inline-flex h-8 items-center gap-1.5 rounded-full bg-[var(--accent-soft)] px-3 text-xs font-semibold text-[var(--accent-ink)] transition-colors duration-[var(--dur-fast)]'
+                                      : 'inline-flex h-8 items-center gap-1.5 rounded-full border border-[var(--tc-border)] bg-[var(--tc-surface)] px-3 text-xs font-medium text-[var(--tc-muted)] transition-colors duration-[var(--dur-fast)] hover:border-[var(--accent)]/40 hover:text-[var(--tc-ink)]'
+                                  }
                                 >
                                   <ArrowBendUpLeftIcon
                                     className="h-3.5 w-3.5"
                                     weight="regular"
                                   />
                                   <span>Reply</span>
-                                </Button>
+                                </button>
                               )}
+                            <button
+                              type="button"
+                              aria-label="Share"
+                              onClick={() => shareThreadLink(thread.post.id)}
+                              className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[var(--tc-border)] bg-[var(--tc-surface)] px-3 text-xs font-medium text-[var(--tc-muted)] transition-colors duration-[var(--dur-fast)] hover:border-[var(--accent)]/40 hover:text-[var(--tc-ink)]"
+                            >
+                              <ShareNetworkIcon
+                                className="h-3.5 w-3.5"
+                                weight="regular"
+                              />
+                              <span>Share</span>
+                            </button>
                             {canAccept && !isAccepted && (
                               <Button
                                 type="button"
@@ -871,44 +1103,27 @@ function CommonsPage() {
                                 <span>Accept answer</span>
                               </Button>
                             )}
-                            {!isAdmin &&
-                              r.moderationStatus === 'approved' &&
-                              r.authorId !== userId && (
-                                <Link
-                                  to="/safety"
-                                  search={{
-                                    targetType: 'study_reply',
-                                    targetId: r.id,
-                                  }}
-                                  className="inline-flex h-8 items-center rounded-full border border-[var(--tc-border)] bg-[var(--tc-surface)] px-3 text-xs font-medium text-[var(--tc-muted)] transition-colors hover:border-[var(--accent)]/40 hover:text-[var(--tc-ink)]"
-                                >
-                                  Report
-                                </Link>
-                              )}
-                            {(isAdmin || r.authorId === userId) && (
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant="ghost"
-                                onClick={() =>
-                                  void run(async () => {
-                                    await read(
-                                      await api.api.community.commons.replies[
-                                        ':id'
-                                      ].$delete({
-                                        param: { id: r.id },
-                                      }),
-                                    );
-                                  }, 'Reply deleted.')
-                                }
-                              >
-                                <TrashIcon
-                                  className="h-3.5 w-3.5"
-                                  weight="regular"
-                                />
-                                <span>Delete</span>
-                              </Button>
-                            )}
+                            <OverflowActionMenu
+                              targetType="study_reply"
+                              targetId={r.id}
+                              canReport={
+                                !isAdmin &&
+                                r.moderationStatus === 'approved' &&
+                                r.authorId !== userId
+                              }
+                              canDelete={isAdmin || r.authorId === userId}
+                              onDelete={() =>
+                                void run(async () => {
+                                  await read(
+                                    await api.api.community.commons.replies[
+                                      ':id'
+                                    ].$delete({
+                                      param: { id: r.id },
+                                    }),
+                                  );
+                                }, 'Reply deleted.')
+                              }
+                            />
                           </div>
                         )}
 
@@ -1141,30 +1356,25 @@ function CommonsPage() {
                           : 'rounded-3xl border border-transparent bg-[var(--tc-surface)] p-5 shadow-[var(--tc-shadow)] transition-all duration-150 hover:border-[var(--accent)]/30'
                       }
                     >
-                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="rounded-full bg-[var(--tc-subtle)] px-2.5 py-1 font-medium text-[var(--tc-ink)]">
-                            {p.subjectName}
-                          </span>
-                          <span className="text-[var(--tc-muted)]">
-                            {postTypeLabels[p.postType]}
-                          </span>
-                          {p.acceptedReplyId && (
-                            <span className="inline-flex items-center gap-1.5 font-medium text-[#15803D] dark:text-[#4ADE80]">
-                              <span className="h-1.5 w-1.5 rounded-full bg-[#16A34A] dark:bg-[#4ADE80]" />
-                              Solved
-                            </span>
-                          )}
-                          {p.moderationStatus === 'flagged' && (
-                            <span className="inline-flex items-center gap-1.5 font-medium text-[#B45309] dark:text-[#FBBF24]">
-                              <span className="h-1.5 w-1.5 rounded-full bg-[#D97706] dark:bg-[#FBBF24]" />
-                              Under review
-                            </span>
-                          )}
-                        </div>
-                        <span className="tc-meta-mono shrink-0 text-[var(--tc-faint)]">
-                          {p.helpfulCount} helpful
+                      <div className="flex flex-wrap items-center gap-2 text-xs">
+                        <span className="rounded-full bg-[var(--tc-subtle)] px-2.5 py-1 font-medium text-[var(--tc-ink)]">
+                          {p.subjectName}
                         </span>
+                        <span className="text-[var(--tc-muted)]">
+                          {postTypeLabels[p.postType]}
+                        </span>
+                        {p.acceptedReplyId && (
+                          <span className="inline-flex items-center gap-1.5 font-medium text-[#15803D] dark:text-[#4ADE80]">
+                            <span className="h-1.5 w-1.5 rounded-full bg-[#16A34A] dark:bg-[#4ADE80]" />
+                            Solved
+                          </span>
+                        )}
+                        {p.moderationStatus === 'flagged' && (
+                          <span className="inline-flex items-center gap-1.5 font-medium text-[#B45309] dark:text-[#FBBF24]">
+                            <span className="h-1.5 w-1.5 rounded-full bg-[#D97706] dark:bg-[#FBBF24]" />
+                            Under review
+                          </span>
+                        )}
                       </div>
 
                       <h3 className="mt-3 line-clamp-2 text-base font-semibold leading-snug text-[var(--tc-ink)]">
@@ -1197,6 +1407,20 @@ function CommonsPage() {
                       )}
 
                       <div className="mt-4 flex flex-wrap items-center gap-2">
+                        {p.moderationStatus === 'approved' && (
+                          <VotePill
+                            count={p.helpfulCount}
+                            upvoted={p.viewerVoted}
+                            downvoted={Boolean(downvotedIds[`post:${p.id}`])}
+                            disabled={isAdmin}
+                            onUpvote={() =>
+                              voteTarget('post', p.id, p.viewerVoted, 'up')
+                            }
+                            onDownvote={() =>
+                              voteTarget('post', p.id, p.viewerVoted, 'down')
+                            }
+                          />
+                        )}
                         <Button
                           type="button"
                           size="sm"
@@ -1209,77 +1433,39 @@ function CommonsPage() {
                           />
                           <span>Open thread</span>
                         </Button>
-                        {!isAdmin && p.moderationStatus === 'approved' && (
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            onClick={() =>
-                              void run(
-                                async () => {
-                                  await read(
-                                    await api.api.community.commons.posts[
-                                      ':id'
-                                    ].vote.$put({
-                                      param: { id: p.id },
-                                      json: { helpful: !p.viewerVoted },
-                                    }),
-                                  );
-                                },
-                                p.viewerVoted
-                                  ? 'Helpful vote removed.'
-                                  : 'Marked helpful.',
-                              )
-                            }
-                          >
-                            <ThumbsUpIcon
-                              className="h-3.5 w-3.5"
-                              weight={p.viewerVoted ? 'fill' : 'regular'}
-                            />
-                            <span>
-                              {p.viewerVoted ? 'Unmark helpful' : 'Helpful'} (
-                              {p.helpfulCount})
-                            </span>
-                          </Button>
-                        )}
-                        {!isAdmin &&
-                          p.moderationStatus === 'approved' &&
-                          p.authorId !== userId && (
-                            <Link
-                              to="/safety"
-                              search={{
-                                targetType: 'study_post',
-                                targetId: p.id,
-                              }}
-                              className="inline-flex h-8 items-center rounded-full border border-[var(--tc-border)] bg-[var(--tc-surface)] px-3 text-xs font-medium text-[var(--tc-muted)] transition-colors hover:border-[var(--accent)]/40 hover:text-[var(--tc-ink)]"
-                            >
-                              Report
-                            </Link>
-                          )}
-                        {(isAdmin || p.authorId === userId) && (
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="ghost"
-                            onClick={() =>
-                              void run(async () => {
-                                await read(
-                                  await api.api.community.commons.posts[
-                                    ':id'
-                                  ].$delete({
-                                    param: { id: p.id },
-                                  }),
-                                );
-                              }, 'Study post deleted.')
-                            }
-                          >
-                            <TrashIcon
-                              className="h-3.5 w-3.5"
-                              weight="regular"
-                            />
-                            <span>Delete</span>
-                          </Button>
-                        )}
+                        <button
+                          type="button"
+                          aria-label="Share"
+                          onClick={() => shareThreadLink(p.id)}
+                          className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[var(--tc-border)] bg-[var(--tc-surface)] px-3 text-xs font-medium text-[var(--tc-muted)] transition-colors duration-[var(--dur-fast)] hover:border-[var(--accent)]/40 hover:text-[var(--tc-ink)]"
+                        >
+                          <ShareNetworkIcon
+                            className="h-3.5 w-3.5"
+                            weight="regular"
+                          />
+                          <span>Share</span>
+                        </button>
+                        <OverflowActionMenu
+                          targetType="study_post"
+                          targetId={p.id}
+                          canReport={
+                            !isAdmin &&
+                            p.moderationStatus === 'approved' &&
+                            p.authorId !== userId
+                          }
+                          canDelete={isAdmin || p.authorId === userId}
+                          onDelete={() =>
+                            void run(async () => {
+                              await read(
+                                await api.api.community.commons.posts[
+                                  ':id'
+                                ].$delete({
+                                  param: { id: p.id },
+                                }),
+                              );
+                            }, 'Study post deleted.')
+                          }
+                        />
                       </div>
                     </article>
                   );

@@ -56,7 +56,7 @@ export function AuthShell({
   return (
     <div className="flex min-h-screen flex-col bg-[var(--tc-bg)] text-[var(--tc-ink)]">
       <header className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
-        <Link to="/welcome" className="group flex items-center gap-2.5">
+        <Link to="/welcome" className="tc-logo-link group flex items-center gap-2.5">
           <BrandMark className="h-8 w-8 transition-transform duration-[var(--dur-fast)] [transition-timing-function:var(--ease-ui)] group-hover:scale-[1.03] motion-reduce:transition-none" />
           <span className="text-base font-semibold tracking-tight text-[var(--tc-ink)]">
             TechConnect

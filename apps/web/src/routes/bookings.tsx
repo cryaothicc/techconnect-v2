@@ -16,6 +16,7 @@ import { useEffect, useRef, useState } from 'react';
 import { AppShell } from '../components/app-shell';
 import { Button } from '../components/ui/button';
 import { EmptyState } from '../components/ui/empty-state';
+import { Modal } from '../components/ui/modal';
 import { useToast } from '../components/ui/toast';
 import { api } from '../lib/api';
 import { authClient } from '../lib/auth';
@@ -84,6 +85,11 @@ function statusIndicator(booking: Booking) {
   };
 }
 
+function actionLabel(action: string) {
+  if (action === 'drop') return 'End session';
+  return action.replace('_', ' ');
+}
+
 function BookingsPage() {
   const session = authClient.useSession();
   const userId = session.data?.user.id;
@@ -92,6 +98,9 @@ function BookingsPage() {
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [me, setMe] = useState<IdentityMe | null>(null);
   const [tab, setTab] = useState<BookingTab>('upcoming');
+  const [confirmEndBooking, setConfirmEndBooking] = useState<Booking | null>(
+    null,
+  );
   const [revision, setRevision] = useState(0);
   const toast = useToast();
   const toastRef = useRef(toast);
@@ -260,16 +269,16 @@ function BookingsPage() {
                     onClick={() => setTab(item.id)}
                     className={
                       active
-                        ? 'inline-flex items-center gap-2 rounded-full bg-[#18181B] px-4 py-1.5 text-xs font-semibold text-white transition-all duration-[var(--dur-fast)] [transition-timing-function:var(--ease-ui)] dark:bg-[#F4F4F5] dark:text-[#18181B]'
-                        : 'inline-flex items-center gap-2 rounded-full px-4 py-1.5 text-xs font-medium text-[var(--tc-muted)] transition-all duration-[var(--dur-fast)] [transition-timing-function:var(--ease-ui)] hover:bg-[var(--tc-subtle)] hover:text-[var(--tc-ink)]'
+                        ? 'inline-flex items-center justify-center gap-1.5 rounded-full bg-[#18181B] px-4 py-1.5 text-xs font-semibold text-white transition-all duration-[var(--dur-fast)] [transition-timing-function:var(--ease-ui)] dark:bg-[#F4F4F5] dark:text-[#18181B]'
+                        : 'inline-flex items-center justify-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-medium text-[var(--tc-muted)] transition-all duration-[var(--dur-fast)] [transition-timing-function:var(--ease-ui)] hover:bg-[var(--tc-subtle)] hover:text-[var(--tc-ink)]'
                     }
                   >
-                    <span>{item.label}</span>
+                    <span className="leading-none">{item.label}</span>
                     <span
                       className={
                         active
-                          ? 'tc-meta-mono text-[11px] opacity-80'
-                          : 'tc-meta-mono text-[11px] text-[var(--tc-faint)]'
+                          ? 'tc-meta-mono inline-flex items-center text-[11px] leading-none tabular-nums opacity-80'
+                          : 'tc-meta-mono inline-flex items-center text-[11px] leading-none tabular-nums text-[var(--tc-faint)]'
                       }
                     >
                       {item.count}
@@ -397,8 +406,11 @@ function BookingsPage() {
                           type="button"
                           size="sm"
                           variant="outline"
-                          className="capitalize"
-                          onClick={() =>
+                          onClick={() => {
+                            if (action === 'drop') {
+                              setConfirmEndBooking(b);
+                              return;
+                            }
                             void run(async () =>
                               read(
                                 await api.api.marketplace.bookings[
@@ -408,17 +420,17 @@ function BookingsPage() {
                                   json: { action },
                                 }),
                               ),
-                            )
-                          }
+                            );
+                          }}
                         >
-                          {action.replace('_', ' ')}
+                          {actionLabel(action)}
                         </Button>
                       ))}
 
                       {canPromptTip && (
                         <Link
-                          to="/support"
-                          search={{ tutorId: b.tutorId, sessionId: b.id }}
+                          to="/classroom/$sessionId"
+                          params={{ sessionId: b.id }}
                           className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[var(--tc-border)] bg-[var(--tc-surface)] px-3.5 text-xs font-medium text-[var(--tc-ink)] transition-colors hover:border-[var(--accent)]/50 hover:bg-[var(--accent-soft)] hover:text-[var(--accent-ink)]"
                         >
                           <QrCodeIcon
@@ -471,6 +483,50 @@ function BookingsPage() {
           )}
         </>
       )}
+
+      <Modal
+        open={Boolean(confirmEndBooking)}
+        onClose={() => setConfirmEndBooking(null)}
+        title="End active session?"
+        subtitle={confirmEndBooking?.topicTitle}
+        maxWidthClass="max-w-md"
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => setConfirmEndBooking(null)}
+            >
+              Keep session
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => {
+                const target = confirmEndBooking;
+                setConfirmEndBooking(null);
+                if (!target) return;
+                void run(async () =>
+                  read(
+                    await api.api.marketplace.bookings[':id'].actions.$post({
+                      param: { id: target.id },
+                      json: { action: 'drop' },
+                    }),
+                  ),
+                );
+              }}
+            >
+              End session
+            </Button>
+          </div>
+        }
+      >
+        <p className="text-sm leading-relaxed text-[var(--tc-muted)]">
+          Ending this active session closes live video and whiteboard access
+          for both participants and moves the booking out of Upcoming.
+        </p>
+      </Modal>
     </AppShell>
   );
 }

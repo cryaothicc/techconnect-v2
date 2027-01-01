@@ -96,7 +96,10 @@ function ClassroomPage() {
   const userId = session.data?.user.id;
   const { dark, toggleTheme } = useTheme();
 
-  const [info, setInfo] = useState<ClassroomInfo | null>(null);
+  const [rawInfo, setInfo] = useState<ClassroomInfo | null>(null);
+  const [previewAvailable, setPreviewAvailable] = useState(false);
+  const [previewEnded, setPreviewEnded] = useState(false);
+  const [endConfirmOpen, setEndConfirmOpen] = useState(false);
   const [loadedAt, setLoadedAt] = useState(0);
   const [nowTick, setNowTick] = useState(() => Date.now());
   const [warningDismissed, setWarningDismissed] = useState(false);
@@ -254,9 +257,41 @@ function ClassroomPage() {
   }, [loadKey, sessionId]);
 
   useEffect(() => {
+    setPreviewEnded(false);
+  }, [sessionId]);
+
+  useEffect(() => {
+    if (!userId) {
+      setPreviewAvailable(false);
+      return;
+    }
+    let active = true;
+    fetch('/api/preview/role', { credentials: 'include' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data: { available?: boolean } | null) => {
+        if (active && data?.available) setPreviewAvailable(true);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [userId]);
+
+  useEffect(() => {
     const timer = setInterval(() => setNowTick(Date.now()), 1000);
     return () => clearInterval(timer);
   }, []);
+
+  const info: ClassroomInfo | null =
+    previewEnded && rawInfo
+      ? {
+          ...rawInfo,
+          status: 'completed',
+          canWriteMessages: false,
+          canWriteWhiteboard: false,
+          canJoinVideo: false,
+        }
+      : rawInfo;
 
   const isAdmin = Boolean(me?.roles.includes('admin'));
   const canTipSession = Boolean(
@@ -482,7 +517,7 @@ function ClassroomPage() {
           <Link
             to="/"
             aria-label="TechConnect Home"
-            className="flex shrink-0 items-center"
+            className="tc-logo-link flex shrink-0 items-center"
           >
             <BrandMark className="h-6 w-6" />
           </Link>
@@ -517,7 +552,7 @@ function ClassroomPage() {
             {isEnded ? 'Session Summary' : 'Classroom'}
           </h1>
 
-          {info && (
+          {info && !isEnded && (
             <span className="hidden rounded-full bg-[var(--tc-subtle)] px-2 py-0.5 text-[11px] font-medium text-[var(--tc-muted)] md:inline-flex">
               {info.role}
             </span>
@@ -560,24 +595,34 @@ function ClassroomPage() {
         </div>
 
         <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
-          {!isAdmin && info?.role === 'tutor' && info.status === 'in_progress' && (
+          {!isAdmin && !isEnded && info && info.role !== 'observer' && (
             <Button
               type="button"
               size="sm"
               variant="outline"
-              className="hidden h-8 px-3 text-xs md:inline-flex"
-              onClick={() =>
-                void run(async () => {
-                  await read(
-                    await api.api.marketplace.bookings[':id'].actions.$post({
-                      param: { id: sessionId },
-                      json: { action: 'complete' },
-                    }),
-                  );
-                }, 'Session marked completed.')
-              }
+              className="h-8 px-2.5 text-xs sm:px-3"
+              onClick={() => {
+                if (info.role === 'tutor' && info.status === 'in_progress') {
+                  void run(async () => {
+                    await read(
+                      await api.api.marketplace.bookings[':id'].actions.$post({
+                        param: { id: sessionId },
+                        json: { action: 'complete' },
+                      }),
+                    );
+                  }, 'Session completed. Opened Session Summary.');
+                  return;
+                }
+                if (previewAvailable) {
+                  setPreviewEnded(true);
+                  setObserverOpen(false);
+                  toast.info('Switched to completed Session Summary preview.');
+                  return;
+                }
+                setEndConfirmOpen(true);
+              }}
             >
-              Complete session
+              End session
             </Button>
           )}
 
@@ -739,6 +784,16 @@ function ClassroomPage() {
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
+                {previewEnded && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setPreviewEnded(false)}
+                  >
+                    Resume live session
+                  </Button>
+                )}
                 {!isAdmin && (
                   <Link
                     to="/safety"
@@ -1208,6 +1263,47 @@ function ClassroomPage() {
           </nav>
         </main>
       )}
+      <Modal
+        open={endConfirmOpen}
+        onClose={() => setEndConfirmOpen(false)}
+        title="End active session?"
+        subtitle="Leaving the classroom closes live audio, video, and whiteboard editing."
+        maxWidthClass="max-w-md"
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => setEndConfirmOpen(false)}
+            >
+              Keep session
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => {
+                setEndConfirmOpen(false);
+                void run(async () => {
+                  await read(
+                    await api.api.marketplace.bookings[':id'].actions.$post({
+                      param: { id: sessionId },
+                      json: { action: 'drop' },
+                    }),
+                  );
+                }, 'Session ended.');
+              }}
+            >
+              End session
+            </Button>
+          </div>
+        }
+      >
+        <p className="text-sm leading-relaxed text-[var(--tc-muted)]">
+          Both participants will be transitioned out of the live classroom into
+          the read-only summary.
+        </p>
+      </Modal>
     </div>
   );
 }

@@ -4,10 +4,13 @@ import {
   BookOpenIcon,
   CalendarCheckIcon,
   CertificateIcon,
+  ChatCircleDotsIcon,
   ClockIcon,
+  DownloadSimpleIcon,
   HourglassMediumIcon,
   MagnifyingGlassIcon,
   MegaphoneIcon,
+  PushPinIcon,
   QrCodeIcon,
   ShieldWarningIcon,
   SlidersHorizontalIcon,
@@ -17,10 +20,12 @@ import { createFileRoute, Link, useNavigate } from '@tanstack/react-router';
 import type {
   AdminAnalyticsSummary,
   AdminSessionHistoryItem,
+  AnnouncementItem,
   Availability,
   Booking,
   IdentityMe,
   PendingResource,
+  ResourceItem,
   StudyPostItem,
   Subject,
   TutorPage,
@@ -36,7 +41,7 @@ import { TactileIcon } from '../components/ui/tactile-icon';
 import { useToast } from '../components/ui/toast';
 import { api } from '../lib/api';
 import { authClient } from '../lib/auth';
-import { read } from '../lib/marketplace-ui';
+import { formatManila, read } from '../lib/marketplace-ui';
 import { PROFILE_PREFS_EVENT } from '../lib/profile-prefs';
 
 export const Route = createFileRoute('/')({ component: Home });
@@ -54,6 +59,8 @@ function Home() {
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [tutors, setTutors] = useState<TutorPage['items']>([]);
   const [posts, setPosts] = useState<StudyPostItem[]>([]);
+  const [resources, setResources] = useState<ResourceItem[]>([]);
+  const [announcements, setAnnouncements] = useState<AnnouncementItem[]>([]);
   const [tutorSettings, setTutorSettings] = useState<TutorSettings | null>(
     null,
   );
@@ -82,6 +89,8 @@ function Home() {
       setBookings([]);
       setTutors([]);
       setPosts([]);
+      setResources([]);
+      setAnnouncements([]);
       setTutorSettings(null);
       setTutorAvailability(null);
       setAdminAnalytics(null);
@@ -128,13 +137,34 @@ function Home() {
           failed += 1;
           return [] as StudyPostItem[];
         }),
-    ]).then(async ([person, subjectList, bookingList, tutorPage, postList]) => {
-      if (!active) return;
-      setMe(person);
-      setSubjects(Array.isArray(subjectList) ? subjectList : []);
-      setBookings(Array.isArray(bookingList) ? bookingList : []);
-      setTutors(Array.isArray(tutorPage?.items) ? tutorPage.items : []);
-      setPosts(Array.isArray(postList) ? postList : []);
+      api.api.community.resources
+        .$get({ query: {} })
+        .then((r) => read<ResourceItem[]>(r))
+        .catch(() => [] as ResourceItem[]),
+      api.api.community.announcements
+        .$get()
+        .then((r) => read<AnnouncementItem[]>(r))
+        .catch(() => [] as AnnouncementItem[]),
+    ]).then(
+      async ([
+        person,
+        subjectList,
+        bookingList,
+        tutorPage,
+        postList,
+        resourceList,
+        announcementList,
+      ]) => {
+        if (!active) return;
+        setMe(person);
+        setSubjects(Array.isArray(subjectList) ? subjectList : []);
+        setBookings(Array.isArray(bookingList) ? bookingList : []);
+        setTutors(Array.isArray(tutorPage?.items) ? tutorPage.items : []);
+        setPosts(Array.isArray(postList) ? postList : []);
+        setResources(Array.isArray(resourceList) ? resourceList : []);
+        setAnnouncements(
+          Array.isArray(announcementList) ? announcementList : [],
+        );
 
       if (person?.roles.includes('tutor')) {
         const [profile, avail] = await Promise.all([
@@ -226,6 +256,21 @@ function Home() {
       (b.status === 'in_progress' || b.status === 'confirmed') &&
       new Date(b.endsAt).getTime() > Date.now(),
   );
+  const nextUpcomingBooking = bookings
+    .filter(
+      (b) =>
+        (b.status === 'confirmed' || b.status === 'requested') &&
+        new Date(b.startsAt).getTime() > Date.now() &&
+        b.id !== activeBooking?.id,
+    )
+    .sort(
+      (a, b) =>
+        new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime(),
+    )[0];
+  const nextTrackName = nextUpcomingBooking
+    ? (subjects.find((s) => s.id === nextUpcomingBooking.subjectId)?.name ??
+      'CIT Track')
+    : null;
   const completedCount = bookings.filter(
     (b) => b.status === 'completed',
   ).length;
@@ -256,6 +301,24 @@ function Home() {
   const activeDaysCount =
     tutorAvailability?.weekly.filter((w) => w.active).length ?? 0;
 
+  async function downloadHomeResource(id: string) {
+    try {
+      const res = await read<{ url: string; downloadCount: number }>(
+        await api.api.community.resources[':id'].download.$post({
+          param: { id },
+        }),
+      );
+      setResources((items) =>
+        items.map((item) =>
+          item.id === id ? { ...item, downloadCount: res.downloadCount } : item,
+        ),
+      );
+      window.open(res.url, '_blank', 'noopener,noreferrer');
+    } catch {
+      toast.warning('Resource download unavailable.');
+    }
+  }
+
   function onQuickSearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const trimmed = searchText.trim();
@@ -276,7 +339,7 @@ function Home() {
   }
 
   return (
-    <AppShell roles={roles}>
+    <AppShell roles={roles} className="pb-24 md:py-6">
       <div className="grid grid-cols-1 items-stretch gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="flex min-w-0 flex-col gap-5">
           {primaryRole === 'admin' ? (
@@ -826,25 +889,132 @@ function Home() {
                     </Link>
                   </section>
                 </div>
-              ) : (
-                <section className="flex flex-col justify-between gap-5 rounded-3xl border border-dashed border-[var(--tc-dashed)] bg-[var(--tc-surface)]/85 p-6 sm:flex-row sm:items-center sm:p-7">
-                  <div className="max-w-lg space-y-2">
-                    <h2 className="text-xl font-bold tracking-tight text-[var(--tc-ink)] sm:text-2xl">
-                      Get unstuck with a 1-on-1 CIT peer session
+              ) : nextUpcomingBooking ? (
+                <section className="flex flex-col justify-between gap-5 rounded-3xl bg-[var(--tc-surface)] p-6 shadow-[var(--tc-shadow)] sm:flex-row sm:items-center sm:p-7">
+                  <div className="min-w-0 max-w-xl space-y-1.5">
+                    <div className="inline-flex items-center gap-2 text-xs font-medium text-[var(--tc-muted)]">
+                      <span
+                        className={
+                          nextUpcomingBooking.status === 'confirmed'
+                            ? 'h-1.5 w-1.5 rounded-full bg-[#16A34A] dark:bg-[#4ADE80]'
+                            : 'h-1.5 w-1.5 rounded-full bg-[#D97706] dark:bg-[#FBBF24]'
+                        }
+                      />
+                      <span className="tc-meta-mono text-[11px] font-semibold tracking-wider text-[var(--accent-ink)]">
+                        NEXT UP · {nextTrackName}
+                      </span>
+                    </div>
+                    <h2 className="truncate text-lg font-bold tracking-tight text-[var(--tc-ink)] sm:text-xl">
+                      {nextUpcomingBooking.topicTitle}
                     </h2>
-                    <p className="text-sm leading-relaxed text-[var(--tc-muted)]">
-                      Start an Instant session now or book a time between 07:00
-                      and 22:00 Manila time.
+                    <p className="tc-meta-mono text-xs text-[var(--tc-muted)]">
+                      {formatManila(nextUpcomingBooking.startsAt)} · Asia/Manila
+                      ({nextUpcomingBooking.status})
                     </p>
                   </div>
 
-                  <Link
-                    to="/tutors"
-                    className="inline-flex h-11 shrink-0 items-center gap-2 self-start rounded-full bg-[var(--accent)] px-5 text-sm font-semibold text-white transition-transform duration-[220ms] [transition-timing-function:cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-0.5 motion-reduce:transition-none motion-reduce:hover:translate-y-0 sm:self-center"
-                  >
-                    <span>Find a Tutor</span>
-                    <ArrowUpRightIcon className="h-4 w-4" weight="bold" />
-                  </Link>
+                  <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
+                    <Link
+                      to="/bookings"
+                      className="inline-flex h-10 items-center gap-1.5 rounded-full bg-[var(--accent)] px-4 text-xs font-semibold text-white transition-colors duration-[var(--dur-fast)] hover:bg-[var(--accent-hover)]"
+                    >
+                      <span>View booking</span>
+                      <ArrowUpRightIcon className="h-3.5 w-3.5" weight="bold" />
+                    </Link>
+                    <Link
+                      to="/commons"
+                      className="inline-flex h-10 items-center gap-1.5 rounded-full border border-[var(--tc-border)] bg-[var(--tc-surface)] px-4 text-xs font-medium text-[var(--tc-ink)] transition-colors duration-[var(--dur-fast)] hover:border-[var(--accent)]/40 hover:text-[var(--accent-ink)]"
+                    >
+                      <span>Ask Commons</span>
+                    </Link>
+                  </div>
+                </section>
+              ) : (
+                <section className="space-y-3 rounded-3xl bg-[var(--tc-surface)] p-5 shadow-[var(--tc-shadow)] sm:p-6">
+                  <div className="flex items-center justify-between gap-2">
+                    <h2 className="text-sm font-semibold text-[var(--tc-ink)]">
+                      Quick actions
+                    </h2>
+                    <span className="text-xs text-[var(--tc-muted)]">
+                      Jump into a live peer session or coursework thread
+                    </span>
+                  </div>
+                  <div className="grid gap-3 sm:grid-cols-3">
+                    <Link
+                      to="/tutors"
+                      className="group flex items-center justify-between gap-3 rounded-2xl bg-[var(--tc-subtle)] p-4 transition-colors duration-[var(--dur-fast)] hover:bg-[var(--accent-soft)]"
+                    >
+                      <div className="flex min-w-0 items-center gap-3">
+                        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[var(--accent)] text-white">
+                          <ClockIcon className="h-4 w-4" weight="regular" />
+                        </span>
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-semibold text-[var(--tc-ink)]">
+                            Instant session
+                          </p>
+                          <p className="truncate text-xs text-[var(--tc-muted)]">
+                            Tutors online now
+                          </p>
+                        </div>
+                      </div>
+                      <ArrowRightIcon
+                        className="h-4 w-4 shrink-0 text-[var(--tc-faint)] transition-transform duration-[var(--dur-fast)] group-hover:translate-x-0.5 group-hover:text-[var(--accent-ink)]"
+                        weight="bold"
+                      />
+                    </Link>
+
+                    <Link
+                      to="/tutors"
+                      className="group flex items-center justify-between gap-3 rounded-2xl bg-[var(--tc-subtle)] p-4 transition-colors duration-[var(--dur-fast)] hover:bg-[var(--accent-soft)]"
+                    >
+                      <div className="flex min-w-0 items-center gap-3">
+                        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-[var(--tc-border)] bg-[var(--tc-surface)] text-[var(--accent-ink)]">
+                          <CalendarCheckIcon
+                            className="h-4 w-4"
+                            weight="regular"
+                          />
+                        </span>
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-semibold text-[var(--tc-ink)]">
+                            Book a slot
+                          </p>
+                          <p className="truncate text-xs text-[var(--tc-muted)]">
+                            07:00–22:00 Manila
+                          </p>
+                        </div>
+                      </div>
+                      <ArrowRightIcon
+                        className="h-4 w-4 shrink-0 text-[var(--tc-faint)] transition-transform duration-[var(--dur-fast)] group-hover:translate-x-0.5 group-hover:text-[var(--accent-ink)]"
+                        weight="bold"
+                      />
+                    </Link>
+
+                    <Link
+                      to="/commons"
+                      className="group flex items-center justify-between gap-3 rounded-2xl bg-[var(--tc-subtle)] p-4 transition-colors duration-[var(--dur-fast)] hover:bg-[var(--accent-soft)]"
+                    >
+                      <div className="flex min-w-0 items-center gap-3">
+                        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-[var(--tc-border)] bg-[var(--tc-surface)] text-[var(--accent-ink)]">
+                          <ChatCircleDotsIcon
+                            className="h-4 w-4"
+                            weight="regular"
+                          />
+                        </span>
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-semibold text-[var(--tc-ink)]">
+                            Ask Commons
+                          </p>
+                          <p className="truncate text-xs text-[var(--tc-muted)]">
+                            Coursework Q&amp;A
+                          </p>
+                        </div>
+                      </div>
+                      <ArrowRightIcon
+                        className="h-4 w-4 shrink-0 text-[var(--tc-faint)] transition-transform duration-[var(--dur-fast)] group-hover:translate-x-0.5 group-hover:text-[var(--accent-ink)]"
+                        weight="bold"
+                      />
+                    </Link>
+                  </div>
                 </section>
               )}
             </>
@@ -863,6 +1033,137 @@ function Home() {
           recentPosts={posts}
           onProfileSaved={() => setRev((n) => n + 1)}
         />
+      </div>
+
+      <div className="grid grid-cols-1 items-stretch gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+        <section
+          aria-label="Recent Resources"
+          className="flex flex-col rounded-3xl bg-[var(--tc-surface)] p-5 shadow-[var(--tc-shadow)] sm:p-6"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h2 className="text-base font-semibold text-[var(--tc-ink)]">
+                Recent Resources
+              </h2>
+              <p className="mt-0.5 text-xs text-[var(--tc-muted)]">
+                Approved reviewer packs and reference sheets from CIT peers.
+              </p>
+            </div>
+            <Link
+              to="/resources"
+              className="shrink-0 whitespace-nowrap text-xs font-medium text-[var(--accent-ink)] hover:underline"
+            >
+              Browse hub →
+            </Link>
+          </div>
+
+          {resources.length > 0 ? (
+            <div className="mt-4 grid flex-1 gap-3 sm:grid-cols-3">
+              {resources.slice(0, 3).map((r) => (
+                <article
+                  key={r.id}
+                  className="flex flex-col justify-between gap-3 rounded-2xl bg-[var(--tc-subtle)] p-3.5 transition-colors duration-[var(--dur-fast)] hover:bg-[var(--tc-hover)]"
+                >
+                  <div className="space-y-1.5">
+                    <span className="inline-block max-w-full truncate rounded-full bg-[var(--tc-surface)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--accent-ink)]">
+                      {r.subjectName}
+                    </span>
+                    <h3 className="line-clamp-2 text-xs font-semibold leading-snug text-[var(--tc-ink)]">
+                      {r.title}
+                    </h3>
+                    <p className="line-clamp-2 text-[11px] leading-relaxed text-[var(--tc-muted)]">
+                      {r.description || r.originalFilename}
+                    </p>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 pt-1 text-[11px]">
+                    <span className="tc-meta-mono truncate text-[var(--tc-faint)]">
+                      {r.downloadCount} downloads
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => void downloadHomeResource(r.id)}
+                      aria-label={`Download ${r.title}`}
+                      className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[var(--tc-surface)] px-2.5 py-1 font-semibold text-[var(--tc-ink)] transition-colors duration-[var(--dur-fast)] hover:bg-[var(--accent)] hover:text-white"
+                    >
+                      <DownloadSimpleIcon className="h-3 w-3" weight="bold" />
+                      <span>Get</span>
+                    </button>
+                  </div>
+                </article>
+              ))}
+            </div>
+          ) : (
+            <Link
+              to="/resources"
+              className="mt-4 flex flex-1 items-center gap-3 rounded-2xl bg-[var(--tc-subtle)] p-4 text-xs text-[var(--tc-muted)] transition-colors hover:bg-[var(--tc-hover)]"
+            >
+              <BookOpenIcon
+                className="h-4 w-4 shrink-0 text-[var(--accent-ink)]"
+                weight="regular"
+              />
+              <span>Open the Resource Hub to explore peer study guides →</span>
+            </Link>
+          )}
+        </section>
+
+        <section
+          aria-label="Campus Announcements"
+          className="flex flex-col rounded-3xl bg-[var(--tc-surface)] p-5 shadow-[var(--tc-shadow)]"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-sm font-semibold text-[var(--tc-ink)]">
+              Campus Announcements
+            </h2>
+            <Link
+              to="/commons"
+              className="shrink-0 whitespace-nowrap text-xs font-medium text-[var(--accent-ink)] hover:underline"
+            >
+              View all →
+            </Link>
+          </div>
+
+          <div className="mt-3 flex flex-1 flex-col gap-3">
+            {announcements.slice(0, 2).map((a) => (
+              <Link
+                key={a.id}
+                to="/commons"
+                className="flex flex-1 flex-col justify-center rounded-2xl bg-[var(--tc-subtle)] p-3.5 transition-colors duration-[var(--dur-fast)] hover:bg-[var(--tc-hover)]"
+              >
+                <div className="flex items-center justify-between gap-2 text-[11px]">
+                  <span className="inline-flex items-center gap-1 font-medium text-[var(--accent-ink)]">
+                    {a.isPinned && (
+                      <PushPinIcon className="h-3 w-3" weight="fill" />
+                    )}
+                    <span>{a.isPinned ? 'Pinned notice' : 'Campus notice'}</span>
+                  </span>
+                  <span className="tc-meta-mono shrink-0 text-[var(--tc-faint)]">
+                    {formatManila(a.publishedAt)}
+                  </span>
+                </div>
+                <p className="mt-1.5 line-clamp-1 text-xs font-semibold text-[var(--tc-ink)]">
+                  {a.title}
+                </p>
+                <p className="mt-1 line-clamp-2 text-[11px] leading-relaxed text-[var(--tc-muted)]">
+                  {a.content}
+                </p>
+              </Link>
+            ))}
+
+            {announcements.length === 0 && (
+              <Link
+                to="/commons"
+                className="flex flex-1 items-center gap-3 rounded-2xl bg-[var(--tc-subtle)] p-3.5 text-xs text-[var(--tc-muted)] transition-colors hover:bg-[var(--tc-hover)]"
+              >
+                <MegaphoneIcon
+                  className="h-4 w-4 shrink-0 text-[var(--accent-ink)]"
+                  weight="regular"
+                />
+                <span>Check Subject Commons for campus announcements →</span>
+              </Link>
+            )}
+          </div>
+        </section>
       </div>
     </AppShell>
   );
