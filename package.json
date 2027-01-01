@@ -17,7 +17,8 @@
     "build": "turbo run build",
     "db:generate": "bun --cwd packages/infrastructure run db:generate",
     "db:migrate": "bun --cwd packages/infrastructure run db:migrate",
-    "db:seed": "bun --cwd packages/infrastructure run db:seed"
+    "db:seed": "bun --cwd packages/infrastructure run db:seed",
+    "dev": "turbo run dev"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.12",

@@ -14,7 +14,7 @@ import {
   SunIcon,
   VideoCameraIcon,
 } from '@phosphor-icons/react';
-import { createFileRoute, Link } from '@tanstack/react-router';
+import { createFileRoute, Link, useNavigate } from '@tanstack/react-router';
 import type {
   ClassroomAsset,
   ClassroomBoard,
@@ -91,14 +91,19 @@ function classroomStatusDot(status: ClassroomInfo['status']) {
 
 function ClassroomPage() {
   const { sessionId } = Route.useParams();
+  const navigate = useNavigate();
   const toast = useToast();
   const session = authClient.useSession();
   const userId = session.data?.user.id;
   const { dark, toggleTheme } = useTheme();
 
-  const [rawInfo, setInfo] = useState<ClassroomInfo | null>(null);
-  const [previewAvailable, setPreviewAvailable] = useState(false);
-  const [previewEnded, setPreviewEnded] = useState(false);
+  useEffect(() => {
+    if (!session.isPending && !userId) {
+      void navigate({ to: '/welcome', replace: true });
+    }
+  }, [session.isPending, userId, navigate]);
+
+  const [info, setInfo] = useState<ClassroomInfo | null>(null);
   const [endConfirmOpen, setEndConfirmOpen] = useState(false);
   const [loadedAt, setLoadedAt] = useState(0);
   const [nowTick, setNowTick] = useState(() => Date.now());
@@ -257,41 +262,9 @@ function ClassroomPage() {
   }, [loadKey, sessionId]);
 
   useEffect(() => {
-    setPreviewEnded(false);
-  }, [sessionId]);
-
-  useEffect(() => {
-    if (!userId) {
-      setPreviewAvailable(false);
-      return;
-    }
-    let active = true;
-    fetch('/api/preview/role', { credentials: 'include' })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data: { available?: boolean } | null) => {
-        if (active && data?.available) setPreviewAvailable(true);
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, [userId]);
-
-  useEffect(() => {
     const timer = setInterval(() => setNowTick(Date.now()), 1000);
     return () => clearInterval(timer);
   }, []);
-
-  const info: ClassroomInfo | null =
-    previewEnded && rawInfo
-      ? {
-          ...rawInfo,
-          status: 'completed',
-          canWriteMessages: false,
-          canWriteWhiteboard: false,
-          canJoinVideo: false,
-        }
-      : rawInfo;
 
   const isAdmin = Boolean(me?.roles.includes('admin'));
   const canTipSession = Boolean(
@@ -510,6 +483,16 @@ function ClassroomPage() {
 
   const statusMeta = info ? classroomStatusDot(info.status) : null;
 
+  if (session.isPending || !userId) {
+    return (
+      <div
+        aria-busy="true"
+        aria-label="Loading classroom"
+        className="min-h-[100dvh] bg-[var(--tc-bg)]"
+      />
+    );
+  }
+
   return (
     <div className="flex h-[100dvh] flex-col overflow-hidden bg-[var(--tc-bg)]">
       <header className="relative z-30 flex h-[52px] shrink-0 items-center justify-between gap-1 border-b border-[var(--tc-border)] bg-[var(--tc-surface)] px-2 sm:gap-2 sm:px-4">
@@ -611,12 +594,6 @@ function ClassroomPage() {
                       }),
                     );
                   }, 'Session completed. Opened Session Summary.');
-                  return;
-                }
-                if (previewAvailable) {
-                  setPreviewEnded(true);
-                  setObserverOpen(false);
-                  toast.info('Switched to completed Session Summary preview.');
                   return;
                 }
                 setEndConfirmOpen(true);
@@ -731,26 +708,7 @@ function ClassroomPage() {
         </div>
       )}
 
-      {!userId && (
-        <main className="grid flex-1 place-items-center p-6">
-          <div className="w-full max-w-md rounded-3xl bg-[var(--tc-surface)] p-6 shadow-[var(--tc-shadow)]">
-            <h2 className="text-xl font-bold text-[var(--tc-ink)]">
-              Classroom
-            </h2>
-            <p className="mt-2 text-sm text-[var(--tc-muted)]">
-              <Link
-                to="/identity"
-                className="font-semibold text-[var(--accent-ink)] underline"
-              >
-                Sign in
-              </Link>{' '}
-              to enter the classroom.
-            </p>
-          </div>
-        </main>
-      )}
-
-      {userId && denied && !info && (
+      {denied && !info && (
         <main className="grid flex-1 place-items-center p-6">
           <section className="w-full max-w-md space-y-4 rounded-3xl bg-[var(--tc-surface)] p-6 shadow-[var(--tc-shadow)]">
             <h2 className="text-xl font-bold text-[var(--tc-ink)]">
@@ -784,16 +742,6 @@ function ClassroomPage() {
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                {previewEnded && (
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={() => setPreviewEnded(false)}
-                  >
-                    Resume live session
-                  </Button>
-                )}
                 {!isAdmin && (
                   <Link
                     to="/safety"

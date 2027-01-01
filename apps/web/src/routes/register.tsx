@@ -1,6 +1,6 @@
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router';
 import type { IdentityPolicy, ProfileUpdate } from '@techconnect/contracts';
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, useEffect, useState } from 'react';
 import { AuthShell } from '../components/auth-shell';
 import { Button } from '../components/ui/button';
 import { SelectMenu } from '../components/ui/select-menu';
@@ -39,9 +39,25 @@ function RegisterPage() {
   const [yearLevel, setYearLevel] = useState<ProfileUpdate['yearLevel']>('2');
   const [roleIntent, setRoleIntent] = useState<'learner' | 'tutor'>('learner');
   const [otp, setOtp] = useState('');
+  const [agreedConsent, setAgreedConsent] = useState(false);
+  const [policy, setPolicy] = useState<IdentityPolicy | null>(null);
   const [step, setStep] = useState<'details' | 'verify'>('details');
   const [fieldError, setFieldError] = useState('');
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    api.api.identity.policy
+      .$get()
+      .then((r) => read<IdentityPolicy>(r))
+      .then((rules) => {
+        if (active) setPolicy(rules);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   async function requestCode(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -62,6 +78,12 @@ function RegisterPage() {
     }
     if (!emailPattern.test(cleanEmail)) {
       setFieldError('Enter a valid SLSU email address.');
+      return;
+    }
+    if (!agreedConsent) {
+      setFieldError(
+        'Agree to the privacy policy and terms and honor code to continue.',
+      );
       return;
     }
 
@@ -112,14 +134,14 @@ function RegisterPage() {
           avatarDataUrl: null,
         });
         try {
-          const policy = await read<IdentityPolicy>(
-            await api.api.identity.policy.$get(),
-          );
+          const activePolicy =
+            policy ??
+            (await read<IdentityPolicy>(await api.api.identity.policy.$get()));
           await read(
             await api.api.identity.consents.$post({
               json: {
                 type: 'privacy_policy',
-                version: policy.version,
+                version: activePolicy.version,
                 accepted: true,
               },
             }),
@@ -128,7 +150,7 @@ function RegisterPage() {
             await api.api.identity.consents.$post({
               json: {
                 type: 'terms_and_honor_code',
-                version: policy.version,
+                version: activePolicy.version,
                 accepted: true,
               },
             }),
@@ -151,9 +173,9 @@ function RegisterPage() {
 
       if (roleIntent === 'tutor') {
         toast.success(
-          'Account ready. Upload your student ID on Account & Verification to activate Tutor status.',
+          'Account ready. Complete your student verification on Become a Tutor to apply.',
         );
-        void navigate({ to: '/identity' });
+        void navigate({ to: '/become-a-tutor' });
       } else {
         toast.success('Welcome to TechConnect!');
         void navigate({ to: '/' });
@@ -282,13 +304,51 @@ function RegisterPage() {
             </div>
           </div>
 
+          <label className="flex items-start gap-2.5 pt-1 text-xs text-[var(--tc-muted)]">
+            <input
+              type="checkbox"
+              checked={agreedConsent}
+              onChange={(e) => {
+                setAgreedConsent(e.target.checked);
+                if (fieldError) setFieldError('');
+              }}
+              required
+              className="mt-0.5 h-4 w-4 shrink-0 rounded border-[var(--tc-border)] accent-[var(--accent)]"
+            />
+            <span className="leading-relaxed">
+              I agree to the{' '}
+              <a
+                href={policy?.privacyUrl ?? '/privacy'}
+                target="_blank"
+                rel="noreferrer"
+                className="font-semibold text-[var(--accent-ink)] underline"
+              >
+                privacy policy
+              </a>{' '}
+              and{' '}
+              <a
+                href={policy?.termsUrl ?? '/terms'}
+                target="_blank"
+                rel="noreferrer"
+                className="font-semibold text-[var(--accent-ink)] underline"
+              >
+                terms and honor code
+              </a>
+              .
+            </span>
+          </label>
+
           {fieldError && (
             <p className="text-xs font-medium text-[#B91C1C] dark:text-[#FCA5A5]">
               {fieldError}
             </p>
           )}
 
-          <Button type="submit" disabled={busy} className="w-full">
+          <Button
+            type="submit"
+            disabled={busy || !agreedConsent}
+            className="w-full"
+          >
             Continue with email verification
           </Button>
         </form>

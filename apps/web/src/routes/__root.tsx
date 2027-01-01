@@ -1,3 +1,4 @@
+import { QueryClientProvider } from '@tanstack/react-query';
 import {
   createRootRoute,
   HeadContent,
@@ -8,6 +9,7 @@ import {
 import { AppHeader } from '../components/app-header';
 import { ToastProvider } from '../components/ui/toast';
 import { authClient } from '../lib/auth';
+import { queryClient } from '../lib/query-client';
 import { ThemeProvider, themeInitScript } from '../lib/theme';
 import stylesheet from '../styles.css?url';
 
@@ -39,7 +41,8 @@ function PersistentRootLayout() {
     pathname === '/welcome' ||
     pathname === '/login' ||
     pathname === '/register' ||
-    (pathname === '/' && !session.data?.user.id);
+    pathname === '/' && !session.data?.user.id ||
+    !session.isPending && !session.data?.user.id;
 
   return (
     <div className="min-h-screen">
@@ -57,11 +60,13 @@ function Root() {
         <script>{themeInitScript}</script>
       </head>
       <body className="min-h-screen antialiased">
-        <ThemeProvider>
-          <ToastProvider>
-            <PersistentRootLayout />
-          </ToastProvider>
-        </ThemeProvider>
+        <QueryClientProvider client={queryClient}>
+          <ThemeProvider>
+            <ToastProvider>
+              <PersistentRootLayout />
+            </ToastProvider>
+          </ThemeProvider>
+        </QueryClientProvider>
         <Scripts />
       </body>
     </html>

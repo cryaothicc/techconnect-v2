@@ -25,7 +25,6 @@ import type {
   StudyPostItem,
   StudyPostThread,
   StudyReplyItem,
-  Subject,
 } from '@techconnect/contracts';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { AppShell } from '../components/app-shell';
@@ -33,11 +32,13 @@ import { Button } from '../components/ui/button';
 import { EmptyState } from '../components/ui/empty-state';
 import { Modal } from '../components/ui/modal';
 import { SelectMenu } from '../components/ui/select-menu';
+import { Skeleton, SkeletonCard } from '../components/ui/skeleton';
 import { useToast } from '../components/ui/toast';
 import { TrackFilterStrip } from '../components/ui/track-strip';
 import { api } from '../lib/api';
 import { authClient } from '../lib/auth';
 import { formatManila, read } from '../lib/marketplace-ui';
+import { useSubjectsQuery } from '../lib/query-client';
 
 export const Route = createFileRoute('/commons')({
   validateSearch: (
@@ -260,14 +261,16 @@ function CommonsPage() {
 
   const session = authClient.useSession();
   const userId = session.data?.user.id;
+  const subjectsQuery = useSubjectsQuery(userId);
+  const subjects = subjectsQuery.data ?? [];
   const [me, setMe] = useState<IdentityMe | null>(null);
-  const [subjects, setSubjects] = useState<Subject[]>([]);
   const [subjectId, setSubjectId] = useState('');
   const [postType, setPostType] = useState<'' | StudyPostItem['postType']>('');
   const [sortBy, setSortBy] = useState<'recent' | 'helpful'>('recent');
   const [q, setQ] = useState('');
   const [query, setQuery] = useState('');
   const [posts, setPosts] = useState<StudyPostItem[]>([]);
+  const [postsLoading, setPostsLoading] = useState(true);
   const [announcements, setAnnouncements] = useState<AnnouncementItem[]>([]);
   const [announcementOpen, setAnnouncementOpen] = useState(false);
   const [postModalOpen, setPostModalOpen] = useState(false);
@@ -335,18 +338,19 @@ function CommonsPage() {
     if (!listKey) {
       setMe(null);
       setPosts([]);
+      setPostsLoading(false);
       setAnnouncements([]);
       setThread(null);
       setFlagged([]);
       return;
     }
     let active = true;
+    setPostsLoading(true);
     async function load() {
       try {
-        const [person, subjectList, postList, activeAnnouncements] =
+        const [person, postList, activeAnnouncements] =
           await Promise.all([
             api.api.identity.me.$get().then((r) => read<IdentityMe>(r)),
-            api.api.marketplace.subjects.$get().then((r) => read<Subject[]>(r)),
             api.api.community.commons.posts
               .$get({
                 query: {
@@ -368,7 +372,6 @@ function CommonsPage() {
           : [];
         if (!active) return;
         setMe(person);
-        setSubjects(subjectList);
         setPosts(postList);
         setAnnouncements(
           Array.isArray(activeAnnouncements) ? activeAnnouncements : [],
@@ -380,6 +383,8 @@ function CommonsPage() {
             'Could not load Subject Commons. Refresh to try again.',
           );
         }
+      } finally {
+        if (active) setPostsLoading(false);
       }
     }
     void load();
@@ -709,7 +714,7 @@ function CommonsPage() {
         <div className="rounded-3xl bg-[var(--tc-surface)] p-6 shadow-[var(--tc-shadow)]">
           <p className="text-sm text-[var(--tc-muted)]">
             <Link
-              to="/identity"
+              to="/login"
               className="font-semibold text-[var(--accent-ink)] underline"
             >
               Sign in
@@ -918,18 +923,19 @@ function CommonsPage() {
               Replies ({thread.replies.length})
             </h3>
             {(() => {
-              const postParentMap = replyParents[thread.post.id] ?? {};
+              const activePost = thread.post;
+              const postParentMap = replyParents[activePost.id] ?? {};
               const replyTree = buildReplyTree(thread.replies, postParentMap);
 
               function renderReplyNode(node: ReplyTreeNode, depth: number) {
                 const r = node.reply;
-                const isAccepted = thread.post.acceptedReplyId === r.id;
+                const isAccepted = activePost.acceptedReplyId === r.id;
                 const canAccept =
                   !isAdmin &&
-                  thread.post.authorId === userId &&
+                  activePost.authorId === userId &&
                   r.authorId !== userId &&
                   r.moderationStatus === 'approved' &&
-                  thread.post.moderationStatus === 'approved';
+                  activePost.moderationStatus === 'approved';
                 const hasChildren = node.children.length > 0;
                 const isCollapsed = Boolean(collapsedIds[r.id]);
                 const descCount = hasChildren ? countReplyDescendants(node) : 0;
@@ -1053,7 +1059,7 @@ function CommonsPage() {
                               />
                             )}
                             {!isAdmin &&
-                              thread.post.moderationStatus === 'approved' &&
+                              activePost.moderationStatus === 'approved' &&
                               r.moderationStatus === 'approved' && (
                                 <button
                                   type="button"
@@ -1079,7 +1085,7 @@ function CommonsPage() {
                             <button
                               type="button"
                               aria-label="Share"
-                              onClick={() => shareThreadLink(thread.post.id)}
+                              onClick={() => shareThreadLink(activePost.id)}
                               className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[var(--tc-border)] bg-[var(--tc-surface)] px-3 text-xs font-medium text-[var(--tc-muted)] transition-colors duration-[var(--dur-fast)] hover:border-[var(--accent)]/40 hover:text-[var(--tc-ink)]"
                             >
                               <ShareNetworkIcon
@@ -1093,7 +1099,7 @@ function CommonsPage() {
                                 type="button"
                                 size="sm"
                                 onClick={() =>
-                                  void acceptReply(thread.post.id, r.id)
+                                  void acceptReply(activePost.id, r.id)
                                 }
                               >
                                 <CheckCircleIcon
@@ -1255,9 +1261,12 @@ function CommonsPage() {
       )}
 
       {userId && !(selectedId && thread) && (
-        <div className="tc-panel-enter space-y-5">
-          <section aria-label="Filter discussions" className="space-y-3">
-            <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <div className="tc-panel-enter w-full max-w-full min-w-0 space-y-5">
+          <section
+            aria-label="Filter discussions"
+            className="min-w-0 max-w-full space-y-3"
+          >
+            <div className="flex min-w-0 flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
               <form
                 className="flex flex-1 flex-col gap-2 rounded-3xl bg-[var(--tc-surface)] p-2 shadow-[var(--tc-shadow)] sm:flex-row sm:items-center sm:rounded-full sm:pl-4"
                 onSubmit={(e) => {
@@ -1333,19 +1342,40 @@ function CommonsPage() {
               subjects={subjects}
               selectedId={subjectId}
               onSelect={setSubjectId}
+              loading={subjectsQuery.isPending}
             />
           </section>
 
           <div
             className={
               sidebarOpen
-                ? 'grid gap-6 transition-[grid-template-columns,gap] duration-[var(--dur-med)] [transition-timing-function:var(--ease-ui)] lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start'
-                : 'grid gap-0 transition-[grid-template-columns,gap] duration-[var(--dur-med)] [transition-timing-function:var(--ease-ui)] lg:grid-cols-[minmax(0,1fr)_0px] lg:items-start'
+                ? 'grid w-full max-w-full min-w-0 grid-cols-1 items-start gap-6 transition-[grid-template-columns,gap] duration-[var(--dur-med)] [transition-timing-function:var(--ease-ui)] lg:grid-cols-[minmax(0,1fr)_320px]'
+                : 'grid w-full max-w-full min-w-0 grid-cols-1 items-start gap-0 transition-[grid-template-columns,gap] duration-[var(--dur-med)] [transition-timing-function:var(--ease-ui)] lg:grid-cols-[minmax(0,1fr)_0px]'
             }
           >
             <div className="min-w-0 space-y-5">
               <section aria-label="Browse discussions" className="space-y-3">
-                {sortedPosts.map((p) => {
+                {postsLoading &&
+                  [0, 1].map((idx) => (
+                    <SkeletonCard key={idx} className="space-y-4">
+                      <div className="flex items-center gap-3">
+                        <Skeleton className="h-8 w-8 shrink-0" />
+                        <Skeleton className="h-3.5 w-28" />
+                        <Skeleton className="h-5 w-16" />
+                      </div>
+                      <div className="space-y-2">
+                        <Skeleton className="h-3.5 w-3/4" />
+                        <Skeleton className="h-3.5 w-1/2" />
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <Skeleton className="h-6 w-14" />
+                        <Skeleton className="h-6 w-14" />
+                      </div>
+                    </SkeletonCard>
+                  ))}
+
+                {!postsLoading &&
+                  sortedPosts.map((p) => {
                   const isSelected = selectedId === p.id;
                   return (
                     <article
@@ -1471,7 +1501,7 @@ function CommonsPage() {
                   );
                 })}
 
-                {sortedPosts.length === 0 && (
+                {!postsLoading && sortedPosts.length === 0 && (
                   <EmptyState
                     icon={ChatCircleDotsIcon}
                     title="No study posts match your filter"

@@ -37,12 +37,17 @@ import { HomeRail } from '../components/home/home-rail';
 import { TrackExplorer } from '../components/home/track-explorer';
 import { PublicLanding } from '../components/public-landing';
 import { resolvePrimaryRole } from '../components/ui/role-badge';
+import { Skeleton, SkeletonCard } from '../components/ui/skeleton';
 import { TactileIcon } from '../components/ui/tactile-icon';
 import { useToast } from '../components/ui/toast';
 import { api } from '../lib/api';
 import { authClient } from '../lib/auth';
 import { formatManila, read } from '../lib/marketplace-ui';
-import { PROFILE_PREFS_EVENT } from '../lib/profile-prefs';
+import {
+  PROFILE_PREFS_EVENT,
+  readProfilePrefs,
+  resolveProfileIdentity,
+} from '../lib/profile-prefs';
 
 export const Route = createFileRoute('/')({ component: Home });
 
@@ -244,10 +249,22 @@ function Home() {
     }
   }
 
-  const displayName =
-    me?.profile?.displayName ?? session.data?.user.name ?? 'Student';
-  const program = me?.profile?.program ?? 'SLSU CIT';
-  const yearLevel = me?.profile?.yearLevel ?? '2';
+  const prefs = readProfilePrefs(userId);
+  const { displayName } = resolveProfileIdentity({
+    profile: {
+      displayName: me?.profile?.displayName,
+      username: prefs.username,
+      hideDisplayName: prefs.hideDisplayName,
+    },
+    session: {
+      user: {
+        name: session.data?.user.name,
+        email: session.data?.user.email,
+      },
+    },
+  });
+  const program = me?.profile?.program?.trim() ?? '';
+  const yearLevel = me?.profile?.yearLevel ?? '';
   const roles = me?.roles ?? [];
   const primaryRole = resolvePrimaryRole(roles);
 
@@ -271,10 +288,25 @@ function Home() {
     ? (subjects.find((s) => s.id === nextUpcomingBooking.subjectId)?.name ??
       'CIT Track')
     : null;
-  const completedCount = bookings.filter(
-    (b) => b.status === 'completed',
-  ).length;
-  const completedHours = Math.max(completedCount, activeBooking ? 4 : 0);
+  const completedHoursRaw = bookings
+    .filter((b) => b.status === 'completed')
+    .reduce((sum, b) => {
+      const mins = Math.max(
+        0,
+        Math.round(
+          (new Date(b.endsAt).getTime() - new Date(b.startsAt).getTime()) /
+            60000,
+        ),
+      );
+      return sum + mins / 60;
+    }, 0);
+  const completedHoursRounded = Math.round(completedHoursRaw * 10) / 10;
+  const completedHours =
+    completedHoursRounded === 0
+      ? '0h'
+      : completedHoursRounded % 1 === 0
+        ? `${completedHoursRounded}h`
+        : `${completedHoursRounded.toFixed(1)}h`;
 
   // Tutor metrics
   const tutorPendingRequests = bookings.filter(
@@ -332,10 +364,78 @@ function Home() {
     });
   }
 
-  if (!userId) {
+  if (session.isPending) {
     return (
-      <PublicLanding signedIn={false} sessionPending={session.isPending} />
+      <div
+        aria-busy="true"
+        aria-label="Loading workspace"
+        className="min-h-screen bg-[var(--tc-bg)] text-[var(--tc-ink)]"
+      >
+        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 md:pt-4">
+          <Skeleton className="h-8 w-32 bg-[var(--tc-surface)]" />
+          <Skeleton className="hidden h-9 w-80 bg-[var(--tc-surface)] md:block" />
+          <div className="flex items-center gap-2">
+            <Skeleton className="h-9 w-9 bg-[var(--tc-surface)]" />
+            <Skeleton className="h-9 w-9 bg-[var(--tc-surface)]" />
+          </div>
+        </div>
+        <div className="mx-auto grid w-full max-w-7xl grid-cols-1 gap-6 px-4 py-6 sm:px-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+          <div className="space-y-5">
+            <div className="space-y-2">
+              <Skeleton className="h-8 w-56 bg-[var(--tc-surface)]" />
+              <Skeleton className="h-4 w-72 bg-[var(--tc-surface)]" />
+            </div>
+            <SkeletonCard className="space-y-3 p-6">
+              <Skeleton className="h-4 w-28" />
+              <Skeleton className="h-6 w-2/3" />
+              <Skeleton className="h-4 w-1/2" />
+              <div className="flex gap-2 pt-1">
+                <Skeleton className="h-9 w-32" />
+                <Skeleton className="h-9 w-28" />
+              </div>
+            </SkeletonCard>
+            <SkeletonCard className="grid gap-3 p-5 sm:grid-cols-2">
+              {[0, 1, 2, 3].map((i) => (
+                <div
+                  key={i}
+                  className="flex items-center gap-3 rounded-2xl bg-[var(--tc-subtle)]/60 p-3.5"
+                >
+                  <Skeleton className="h-9 w-9 shrink-0 rounded-xl" />
+                  <div className="flex-1 space-y-1.5">
+                    <Skeleton className="h-3.5 w-28" />
+                    <Skeleton className="h-3 w-16" />
+                  </div>
+                </div>
+              ))}
+            </SkeletonCard>
+          </div>
+          <div className="space-y-6">
+            <SkeletonCard className="flex min-h-[100px] items-center justify-between gap-3">
+              <div className="flex flex-1 items-center gap-3.5">
+                <Skeleton className="h-12 w-12 shrink-0 rounded-[14px]" />
+                <div className="flex-1 space-y-1.5">
+                  <Skeleton className="h-4 w-28" />
+                  <Skeleton className="h-3 w-20" />
+                </div>
+              </div>
+              <Skeleton className="h-8 w-20 shrink-0" />
+            </SkeletonCard>
+            <SkeletonCard className="space-y-3">
+              <Skeleton className="h-4 w-36" />
+              <div className="grid grid-cols-7 gap-2 pt-2">
+                {[0, 1, 2, 3, 4, 5, 6].map((d) => (
+                  <Skeleton key={d} className="h-20 w-full rounded-xl" />
+                ))}
+              </div>
+            </SkeletonCard>
+          </div>
+        </div>
+      </div>
     );
+  }
+
+  if (!userId) {
+    return <PublicLanding signedIn={false} sessionPending={false} />;
   }
 
   return (
@@ -768,9 +868,7 @@ function Home() {
                         Active tutors
                       </span>
                       <span className="block whitespace-nowrap text-xs font-semibold sm:text-sm">
-                        <span className="tc-meta-mono">
-                          {tutors.length || 1}
-                        </span>{' '}
+                        <span className="tc-meta-mono">{tutors.length}</span>{' '}
                         ready
                       </span>
                     </div>
@@ -820,7 +918,7 @@ function Home() {
                         Study hours
                       </span>
                       <span className="block whitespace-nowrap text-xs font-semibold text-[var(--tc-ink)] sm:text-sm">
-                        <span className="tc-meta-mono">{completedHours}h</span>{' '}
+                        <span className="tc-meta-mono">{completedHours}</span>{' '}
                         logged
                       </span>
                     </div>
@@ -1025,11 +1123,14 @@ function Home() {
 
         <HomeRail
           me={me}
-          displayName={displayName}
+          loading={Boolean(userId && !me)}
+          sessionName={session.data?.user.name}
+          sessionEmail={session.data?.user.email}
           program={program}
           yearLevel={yearLevel}
           roles={roles}
           signedIn={Boolean(userId)}
+          bookings={bookings}
           recentPosts={posts}
           onProfileSaved={() => setRev((n) => n + 1)}
         />

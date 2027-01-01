@@ -11,11 +11,13 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AvailabilityRouteImport } from './routes/availability'
+import { Route as BecomeATutorRouteImport } from './routes/become-a-tutor'
 import { Route as BookingsRouteImport } from './routes/bookings'
 import { Route as CommonsRouteImport } from './routes/commons'
 import { Route as HealthRouteImport } from './routes/health'
 import { Route as IdentityRouteImport } from './routes/identity'
 import { Route as LoginRouteImport } from './routes/login'
+import { Route as ProfileRouteImport } from './routes/profile'
 import { Route as RegisterRouteImport } from './routes/register'
 import { Route as ResourcesRouteImport } from './routes/resources'
 import { Route as SafetyRouteImport } from './routes/safety'
@@ -32,6 +34,11 @@ const IndexRoute = IndexRouteImport.update({
 const AvailabilityRoute = AvailabilityRouteImport.update({
   id: '/availability',
   path: '/availability',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const BecomeATutorRoute = BecomeATutorRouteImport.update({
+  id: '/become-a-tutor',
+  path: '/become-a-tutor',
   getParentRoute: () => rootRouteImport,
 } as any)
 const BookingsRoute = BookingsRouteImport.update({
@@ -57,6 +64,11 @@ const IdentityRoute = IdentityRouteImport.update({
 const LoginRoute = LoginRouteImport.update({
   id: '/login',
   path: '/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ProfileRoute = ProfileRouteImport.update({
+  id: '/profile',
+  path: '/profile',
   getParentRoute: () => rootRouteImport,
 } as any)
 const RegisterRoute = RegisterRouteImport.update({
@@ -98,11 +110,13 @@ const ClassroomSessionIdRoute = ClassroomSessionIdRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/availability': typeof AvailabilityRoute
+  '/become-a-tutor': typeof BecomeATutorRoute
   '/bookings': typeof BookingsRoute
   '/commons': typeof CommonsRoute
   '/health': typeof HealthRoute
   '/identity': typeof IdentityRoute
   '/login': typeof LoginRoute
+  '/profile': typeof ProfileRoute
   '/register': typeof RegisterRoute
   '/resources': typeof ResourcesRoute
   '/safety': typeof SafetyRoute
@@ -114,11 +128,13 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/availability': typeof AvailabilityRoute
+  '/become-a-tutor': typeof BecomeATutorRoute
   '/bookings': typeof BookingsRoute
   '/commons': typeof CommonsRoute
   '/health': typeof HealthRoute
   '/identity': typeof IdentityRoute
   '/login': typeof LoginRoute
+  '/profile': typeof ProfileRoute
   '/register': typeof RegisterRoute
   '/resources': typeof ResourcesRoute
   '/safety': typeof SafetyRoute
@@ -131,11 +147,13 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/availability': typeof AvailabilityRoute
+  '/become-a-tutor': typeof BecomeATutorRoute
   '/bookings': typeof BookingsRoute
   '/commons': typeof CommonsRoute
   '/health': typeof HealthRoute
   '/identity': typeof IdentityRoute
   '/login': typeof LoginRoute
+  '/profile': typeof ProfileRoute
   '/register': typeof RegisterRoute
   '/resources': typeof ResourcesRoute
   '/safety': typeof SafetyRoute
@@ -149,11 +167,13 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/availability'
+    | '/become-a-tutor'
     | '/bookings'
     | '/commons'
     | '/health'
     | '/identity'
     | '/login'
+    | '/profile'
     | '/register'
     | '/resources'
     | '/safety'
@@ -165,11 +185,13 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/availability'
+    | '/become-a-tutor'
     | '/bookings'
     | '/commons'
     | '/health'
     | '/identity'
     | '/login'
+    | '/profile'
     | '/register'
     | '/resources'
     | '/safety'
@@ -181,11 +203,13 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/availability'
+    | '/become-a-tutor'
     | '/bookings'
     | '/commons'
     | '/health'
     | '/identity'
     | '/login'
+    | '/profile'
     | '/register'
     | '/resources'
     | '/safety'
@@ -198,11 +222,13 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AvailabilityRoute: typeof AvailabilityRoute
+  BecomeATutorRoute: typeof BecomeATutorRoute
   BookingsRoute: typeof BookingsRoute
   CommonsRoute: typeof CommonsRoute
   HealthRoute: typeof HealthRoute
   IdentityRoute: typeof IdentityRoute
   LoginRoute: typeof LoginRoute
+  ProfileRoute: typeof ProfileRoute
   RegisterRoute: typeof RegisterRoute
   ResourcesRoute: typeof ResourcesRoute
   SafetyRoute: typeof SafetyRoute
@@ -226,6 +252,13 @@ declare module '@tanstack/react-router' {
       path: '/availability'
       fullPath: '/availability'
       preLoaderRoute: typeof AvailabilityRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/become-a-tutor': {
+      id: '/become-a-tutor'
+      path: '/become-a-tutor'
+      fullPath: '/become-a-tutor'
+      preLoaderRoute: typeof BecomeATutorRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/bookings': {
@@ -261,6 +294,13 @@ declare module '@tanstack/react-router' {
       path: '/login'
       fullPath: '/login'
       preLoaderRoute: typeof LoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/profile': {
+      id: '/profile'
+      path: '/profile'
+      fullPath: '/profile'
+      preLoaderRoute: typeof ProfileRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/register': {
@@ -318,11 +358,13 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AvailabilityRoute: AvailabilityRoute,
+  BecomeATutorRoute: BecomeATutorRoute,
   BookingsRoute: BookingsRoute,
   CommonsRoute: CommonsRoute,
   HealthRoute: HealthRoute,
   IdentityRoute: IdentityRoute,
   LoginRoute: LoginRoute,
+  ProfileRoute: ProfileRoute,
   RegisterRoute: RegisterRoute,
   ResourcesRoute: ResourcesRoute,
   SafetyRoute: SafetyRoute,

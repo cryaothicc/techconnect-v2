@@ -1,4 +1,3 @@
-import { KeyIcon } from '@phosphor-icons/react';
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router';
 import { type FormEvent, useState } from 'react';
 import { AuthShell } from '../components/auth-shell';
@@ -84,24 +83,10 @@ function LoginPage() {
     }
   }
 
-  async function signInPasskey() {
-    setBusy(true);
-    try {
-      const result = await authClient.signIn.passkey();
-      if (result.error) throw new Error('Passkey sign-in failed');
-      toast.success('Signed in with passkey.');
-      void navigate({ to: '/' });
-    } catch {
-      toast.error('Passkey sign-in could not be completed.');
-    } finally {
-      setBusy(false);
-    }
-  }
-
   return (
     <AuthShell
       title="Log in to TechConnect"
-      subtitle="Use your email verification code, campus Google account, or saved passkey."
+      subtitle="Use your email verification code or campus Google account."
       footer={
         <>
           New to TechConnect?{' '}
@@ -198,7 +183,7 @@ function LoginPage() {
         </div>
       </div>
 
-      <div className="grid gap-2 sm:grid-cols-2">
+      <div className="grid gap-2">
         <Button
           type="button"
           variant="outline"
@@ -206,15 +191,6 @@ function LoginPage() {
           onClick={() => void signInGoogle()}
         >
           Google
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          disabled={busy}
-          onClick={() => void signInPasskey()}
-        >
-          <KeyIcon className="h-3.5 w-3.5" weight="regular" />
-          <span>Passkey</span>
         </Button>
       </div>
     </AuthShell>

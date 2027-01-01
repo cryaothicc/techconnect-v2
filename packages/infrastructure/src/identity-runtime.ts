@@ -1,4 +1,3 @@
-import { passkey } from '@better-auth/passkey';
 import {
   ClassroomService,
   CommunityService,
@@ -65,6 +64,7 @@ function policyUrl(value: string) {
 export function createIdentityRuntime(env: Environment = process.env) {
   const appOrigin = origin(required(env, 'APP_ORIGIN'));
   const authOrigin = origin(required(env, 'BETTER_AUTH_URL'));
+  const isHttps = appOrigin.startsWith('https://');
   const allowedOrigins = [
     ...new Set([
       appOrigin,
@@ -210,10 +210,10 @@ export function createIdentityRuntime(env: Environment = process.env) {
     trustedOrigins: allowedOrigins,
     database: drizzleAdapter(db, { provider: 'pg', schema, transaction: true }),
     advanced: {
-      useSecureCookies: true,
+      useSecureCookies: isHttps,
       defaultCookieAttributes: {
         httpOnly: true,
-        secure: true,
+        secure: isHttps,
         sameSite: 'lax',
       },
       database: { joins: true, transaction: true },
@@ -230,6 +230,10 @@ export function createIdentityRuntime(env: Environment = process.env) {
         allowedAttempts: 3,
         storeOTP: 'hashed',
         async sendVerificationOTP({ email, otp, type }) {
+          if (!env.RESEND_API_KEY?.trim()) {
+            console.log(`\n[DEV OTP] ${type} for ${email}: ${otp}\n`);
+            return;
+          }
           const apiKey = required(env, 'RESEND_API_KEY');
           const from = required(env, 'EMAIL_FROM');
           let response: Response;
@@ -265,11 +269,6 @@ export function createIdentityRuntime(env: Environment = process.env) {
               'Email delivery unavailable',
             );
         },
-      }),
-      passkey({
-        rpID: env.PASSKEY_RP_ID || new URL(appOrigin).hostname,
-        rpName: env.PASSKEY_RP_NAME || 'TechConnect',
-        origin: env.PASSKEY_ORIGIN ? origin(env.PASSKEY_ORIGIN) : appOrigin,
       }),
     ],
   });

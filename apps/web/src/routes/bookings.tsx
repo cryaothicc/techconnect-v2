@@ -17,6 +17,7 @@ import { AppShell } from '../components/app-shell';
 import { Button } from '../components/ui/button';
 import { EmptyState } from '../components/ui/empty-state';
 import { Modal } from '../components/ui/modal';
+import { Skeleton, SkeletonCard } from '../components/ui/skeleton';
 import { useToast } from '../components/ui/toast';
 import { api } from '../lib/api';
 import { authClient } from '../lib/auth';
@@ -97,6 +98,7 @@ function BookingsPage() {
   const [sentTips, setSentTips] = useState<SentTipItem[]>([]);
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [me, setMe] = useState<IdentityMe | null>(null);
+  const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState<BookingTab>('upcoming');
   const [confirmEndBooking, setConfirmEndBooking] = useState<Booking | null>(
     null,
@@ -113,9 +115,11 @@ function BookingsPage() {
       setSentTips([]);
       setSubjects([]);
       setMe(null);
+      setLoading(false);
       return;
     }
     let active = true;
+    setLoading(true);
     Promise.all([
       api.api.marketplace.bookings.$get().then((r) => read<Booking[]>(r)),
       api.api.identity.me.$get().then((r) => read<IdentityMe>(r)),
@@ -142,6 +146,9 @@ function BookingsPage() {
             'Could not load bookings. Refresh the page or check your connection.',
           );
         }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
       });
     return () => {
       active = false;
@@ -222,7 +229,7 @@ function BookingsPage() {
         <div className="rounded-3xl bg-[var(--tc-surface)] p-6 shadow-[var(--tc-shadow)]">
           <p className="text-sm text-[var(--tc-muted)]">
             <Link
-              to="/identity"
+              to="/login"
               className="font-semibold text-[var(--accent-ink)] underline"
             >
               Sign in
@@ -232,7 +239,47 @@ function BookingsPage() {
         </div>
       )}
 
-      {userId && isAdmin && (
+      {userId && loading && !me && (
+        <div className="space-y-5">
+          <div className="inline-flex gap-1 rounded-full bg-[var(--tc-surface)] p-1 shadow-[var(--tc-shadow)]">
+            <Skeleton className="h-7 w-24" />
+            <Skeleton className="h-7 w-20" />
+            <Skeleton className="h-7 w-24" />
+          </div>
+          <section
+            aria-label="Loading bookings"
+            className="grid gap-5 md:grid-cols-2"
+          >
+            {[0, 1, 2, 3].map((item) => (
+              <SkeletonCard
+                key={item}
+                className="flex min-h-[196px] flex-col justify-between"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-center gap-3">
+                    <Skeleton className="h-11 w-11 shrink-0 rounded-[14px]" />
+                    <div className="space-y-2">
+                      <Skeleton className="h-4 w-40" />
+                      <Skeleton className="h-3 w-28" />
+                    </div>
+                  </div>
+                  <Skeleton className="h-5 w-20" />
+                </div>
+                <div className="space-y-2 pt-2">
+                  <Skeleton className="h-3 w-full" />
+                  <Skeleton className="h-3 w-2/3" />
+                </div>
+                <div className="flex gap-2 pt-3">
+                  <Skeleton className="h-9 w-32" />
+                  <Skeleton className="h-9 w-24" />
+                </div>
+              </SkeletonCard>
+            ))}
+          </section>
+        </div>
+      )}
+
+      {userId && !(loading && !me) && isAdmin && (
         <EmptyState
           icon={ClipboardTextIcon}
           title="Admin Session Oversight"
@@ -250,7 +297,7 @@ function BookingsPage() {
         />
       )}
 
-      {userId && !isAdmin && (
+      {userId && !(loading && !me) && !isAdmin && (
         <>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div

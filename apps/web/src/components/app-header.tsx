@@ -16,7 +16,7 @@ import {
   UserIcon,
   UsersIcon,
 } from '@phosphor-icons/react';
-import { Link, useRouterState } from '@tanstack/react-router';
+import { Link, useNavigate, useRouterState } from '@tanstack/react-router';
 import type {
   AdminAnalyticsSummary,
   IdentityMe,
@@ -32,8 +32,13 @@ import {
 } from 'react';
 import { api } from '../lib/api';
 import { authClient } from '../lib/auth';
-import { formatManila, initials, read } from '../lib/marketplace-ui';
-import { PROFILE_PREFS_EVENT, readProfilePrefs } from '../lib/profile-prefs';
+import { formatManila, read } from '../lib/marketplace-ui';
+import {
+  PROFILE_PREFS_EVENT,
+  readProfilePrefs,
+  resolveProfileIdentity,
+} from '../lib/profile-prefs';
+import { queryClient } from '../lib/query-client';
 import { useTheme } from '../lib/theme';
 import { EditProfileModal } from './edit-profile-modal';
 import { BrandMark } from './ui/brand-mark';
@@ -73,7 +78,6 @@ const navItems = [
   },
 ] as const;
 
-type PreviewRole = 'learner' | 'tutor' | 'admin';
 type IndicatorRect = { left: number; width: number; visible: boolean };
 
 let cachedDesktopIndicator: IndicatorRect = {
@@ -95,6 +99,7 @@ export function AppHeader({
   roles?: IdentityRole[];
 }) {
   const { dark, toggleTheme } = useTheme();
+  const navigate = useNavigate();
   const toast = useToast();
   const session = authClient.useSession();
   const userId = session.data?.user.id;
@@ -103,10 +108,6 @@ export function AppHeader({
   const [me, setMe] = useState<IdentityMe | null>(null);
   const [notices, setNotices] = useState<Notice[]>([]);
   const [openReportsCount, setOpenReportsCount] = useState<number>(0);
-  const [previewInfo, setPreviewInfo] = useState<{
-    available: boolean;
-    role: PreviewRole;
-  } | null>(null);
   const [bellOpen, setBellOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
@@ -230,21 +231,6 @@ export function AppHeader({
       window.removeEventListener(PROFILE_PREFS_EVENT, onProfileChange);
   }, []);
 
-  useEffect(() => {
-    let active = true;
-    fetch('/api/preview/role', { credentials: 'include' })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data: { available?: boolean; role?: PreviewRole } | null) => {
-        if (active && data?.available && data.role) {
-          setPreviewInfo({ available: true, role: data.role });
-        }
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, []);
-
   const headerLoadKey = userId ? `${userId}:${reloadTick}` : null;
 
   useEffect(() => {
@@ -329,19 +315,13 @@ export function AppHeader({
     }
   }
 
-  async function switchPreviewRole(role: PreviewRole) {
+  async function handleSignOut() {
+    setMenuOpen(false);
     try {
-      const res = await fetch('/api/preview/role', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ role }),
-      });
-      if (res.ok) {
-        window.location.reload();
-      }
-    } catch {
-      toast.error('Could not switch preview role.');
+      await authClient.signOut();
+    } finally {
+      queryClient.clear();
+      void navigate({ to: '/welcome', replace: true });
     }
   }
 
@@ -350,11 +330,21 @@ export function AppHeader({
   const isTutor = Boolean(isTutorProp || effectiveRoles.includes('tutor'));
   const isAdmin = effectiveRoles.includes('admin');
   const unreadCount = notices.filter((n) => !n.readAt).length;
-  const displayName =
-    me?.profile?.displayName ?? session.data?.user.name ?? 'Student';
   void prefsTick;
   const prefs = readProfilePrefs(userId);
-  const monogram = initials(displayName || 'TC');
+  const { displayName, handle, showHandle, initial } = resolveProfileIdentity({
+    profile: {
+      displayName: me?.profile?.displayName,
+      username: prefs.username,
+      hideDisplayName: prefs.hideDisplayName,
+    },
+    session: {
+      user: {
+        name: session.data?.user.name,
+        email: session.data?.user.email,
+      },
+    },
+  });
 
   return (
     <>
@@ -567,7 +557,7 @@ export function AppHeader({
                     className="h-full w-full object-cover"
                   />
                 ) : userId ? (
-                  <span>{monogram}</span>
+                  <span>{initial}</span>
                 ) : (
                   <UserIcon className="h-4 w-4" weight="regular" />
                 )}
@@ -589,19 +579,19 @@ export function AppHeader({
                         />
                       ) : (
                         <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[var(--accent-soft)] text-xs font-bold text-[var(--accent-ink)]">
-                          {monogram}
+                          {initial}
                         </div>
                       )}
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-1.5">
-                          <p className="truncate text-xs font-semibold text-[var(--tc-ink)]">
+                      <div className="flex min-w-0 flex-1 flex-col items-start gap-1">
+                        <div className="flex w-full min-w-0 flex-wrap items-center gap-1.5">
+                          <p className="max-w-full truncate text-xs font-semibold leading-tight text-[var(--tc-ink)]">
                             {displayName}
                           </p>
                           <RoleBadge accountRole={primaryRole} />
                         </div>
-                        {prefs.username && (
-                          <p className="mt-0.5 truncate text-[11px] text-[var(--tc-muted)]">
-                            @{prefs.username}
+                        {showHandle && handle && (
+                          <p className="w-full truncate text-[11px] leading-tight text-[var(--tc-muted)]">
+                            {handle}
                           </p>
                         )}
                       </div>
@@ -632,20 +622,35 @@ export function AppHeader({
                       </button>
                     )}
 
-                    <Link
-                      to="/identity"
-                      role="menuitem"
-                      onClick={() => setMenuOpen(false)}
-                      className="flex items-center gap-2.5 rounded-2xl px-3 py-2 text-[var(--tc-ink)] transition-colors duration-[220ms] [transition-timing-function:cubic-bezier(0.22,1,0.36,1)] hover:bg-[var(--tc-subtle)]"
-                    >
-                      <UserCircleIcon
-                        className="h-4 w-4 text-[var(--tc-muted)]"
-                        weight="regular"
-                      />
-                      <span>
-                        {userId ? 'Account & Verification' : 'Sign in'}
-                      </span>
-                    </Link>
+                    {!userId && (
+                      <Link
+                        to="/login"
+                        role="menuitem"
+                        onClick={() => setMenuOpen(false)}
+                        className="flex items-center gap-2.5 rounded-2xl px-3 py-2 text-[var(--tc-ink)] transition-colors duration-[220ms] [transition-timing-function:cubic-bezier(0.22,1,0.36,1)] hover:bg-[var(--tc-subtle)]"
+                      >
+                        <UserCircleIcon
+                          className="h-4 w-4 text-[var(--tc-muted)]"
+                          weight="regular"
+                        />
+                        <span>Sign in</span>
+                      </Link>
+                    )}
+
+                    {userId && primaryRole === 'learner' && (
+                      <Link
+                        to="/become-a-tutor"
+                        role="menuitem"
+                        onClick={() => setMenuOpen(false)}
+                        className="flex items-center gap-2.5 rounded-2xl px-3 py-2 text-[var(--tc-ink)] transition-colors duration-[220ms] [transition-timing-function:cubic-bezier(0.22,1,0.36,1)] hover:bg-[var(--tc-subtle)]"
+                      >
+                        <CertificateIcon
+                          className="h-4 w-4 text-[var(--tc-muted)]"
+                          weight="regular"
+                        />
+                        <span>Become a Tutor</span>
+                      </Link>
+                    )}
 
                     {!isAdmin && isTutor && (
                       <Link
@@ -690,35 +695,6 @@ export function AppHeader({
                     </Link>
                   </div>
 
-                  {previewInfo?.available && (
-                    <div className="mt-2.5 border-t border-[var(--tc-border)]/70 pt-2.5">
-                      <p className="mb-1.5 px-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--tc-faint)]">
-                        Preview role
-                      </p>
-                      <div className="grid grid-cols-3 gap-1">
-                        {(['learner', 'tutor', 'admin'] as const).map(
-                          (role) => {
-                            const active = previewInfo.role === role;
-                            return (
-                              <button
-                                key={role}
-                                type="button"
-                                onClick={() => void switchPreviewRole(role)}
-                                className={
-                                  active
-                                    ? 'rounded-full bg-[var(--accent)] px-2 py-1 text-[11px] font-semibold capitalize text-white transition-colors duration-[220ms] [transition-timing-function:cubic-bezier(0.22,1,0.36,1)]'
-                                    : 'rounded-full bg-[var(--tc-subtle)] px-2 py-1 text-[11px] font-medium capitalize text-[var(--tc-muted)] transition-colors duration-[220ms] [transition-timing-function:cubic-bezier(0.22,1,0.36,1)] hover:text-[var(--tc-ink)]'
-                                }
-                              >
-                                {role}
-                              </button>
-                            );
-                          },
-                        )}
-                      </div>
-                    </div>
-                  )}
-
                   {userId && (
                     <div className="mt-2 border-t border-[var(--tc-border)]/70 pt-2">
                       <Button
@@ -726,10 +702,7 @@ export function AppHeader({
                         size="sm"
                         variant="ghost"
                         className="w-full justify-start text-xs text-[var(--tc-muted)] hover:text-[var(--tc-ink)]"
-                        onClick={() => {
-                          setMenuOpen(false);
-                          void authClient.signOut();
-                        }}
+                        onClick={() => void handleSignOut()}
                       >
                         <SignOutIcon className="h-3.5 w-3.5" weight="regular" />
                         <span>Sign out</span>

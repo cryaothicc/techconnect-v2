@@ -1,12 +1,9 @@
 import { ArrowLeftIcon, MoonIcon, SunIcon } from '@phosphor-icons/react';
 import { Link } from '@tanstack/react-router';
-import { type ReactNode, useEffect, useState } from 'react';
+import type { ReactNode } from 'react';
 import { useTheme } from '../lib/theme';
 import { cn } from '../lib/utils';
 import { BrandMark } from './ui/brand-mark';
-import { useToast } from './ui/toast';
-
-type PreviewRole = 'learner' | 'tutor' | 'admin';
 
 export function AuthShell({
   title,
@@ -22,36 +19,6 @@ export function AuthShell({
   footer?: ReactNode;
 }) {
   const { dark, toggleTheme } = useTheme();
-  const toast = useToast();
-  const [previewAvailable, setPreviewAvailable] = useState(false);
-
-  useEffect(() => {
-    let active = true;
-    fetch('/api/preview/role', { credentials: 'include' })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data: { available?: boolean } | null) => {
-        if (active && data?.available) setPreviewAvailable(true);
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  async function jumpPreviewRole(role: PreviewRole) {
-    try {
-      const res = await fetch('/api/preview/role', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ role }),
-      });
-      if (!res.ok) throw new Error('Failed');
-      window.location.assign('/');
-    } catch {
-      toast.error('Could not switch preview role.');
-    }
-  }
 
   return (
     <div className="flex min-h-screen flex-col bg-[var(--tc-bg)] text-[var(--tc-ink)]">
@@ -106,26 +73,6 @@ export function AuthShell({
               </div>
             )}
           </div>
-
-          {previewAvailable && (
-            <div className="rounded-3xl border border-[var(--tc-border)]/80 bg-[var(--tc-surface)] px-5 py-4 shadow-[var(--tc-shadow)]">
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--tc-faint)]">
-                Local preview quick sign-in
-              </p>
-              <div className="mt-2.5 grid grid-cols-3 gap-2">
-                {(['learner', 'tutor', 'admin'] as const).map((role) => (
-                  <button
-                    key={role}
-                    type="button"
-                    onClick={() => void jumpPreviewRole(role)}
-                    className="h-9 rounded-full border border-[var(--tc-border)] bg-[var(--tc-subtle)] px-3 text-xs font-semibold capitalize text-[var(--tc-ink)] transition-colors duration-[var(--dur-fast)] [transition-timing-function:var(--ease-ui)] hover:border-[var(--accent)]/50 hover:bg-[var(--accent-soft)] hover:text-[var(--accent-ink)]"
-                  >
-                    {role}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
         </div>
       </main>
     </div>

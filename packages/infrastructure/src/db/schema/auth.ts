@@ -80,6 +80,7 @@ export const verification = pgTable(
   (table) => [index("verification_identifier_idx").on(table.identifier)],
 );
 
+// Legacy passkey table retained in schema/migrations to avoid destructive drops; passkey auth is disabled in app runtime.
 export const passkey = pgTable(
   "passkey",
   {

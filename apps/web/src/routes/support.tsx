@@ -143,7 +143,7 @@ function SupportPage() {
         <div className="rounded-3xl bg-[var(--tc-surface)] p-6 shadow-[var(--tc-shadow)]">
           <p className="text-sm text-[var(--tc-muted)]">
             <Link
-              to="/identity"
+              to="/login"
               className="font-semibold text-[var(--accent-ink)] underline"
             >
               Sign in

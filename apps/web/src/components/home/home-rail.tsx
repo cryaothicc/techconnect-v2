@@ -1,42 +1,98 @@
 import { ChatCircleDotsIcon } from '@phosphor-icons/react';
 import { Link } from '@tanstack/react-router';
 import type {
+  Booking,
   IdentityMe,
   IdentityRole,
   StudyPostItem,
 } from '@techconnect/contracts';
 import { useEffect, useState } from 'react';
-import { initials } from '../../lib/marketplace-ui';
-import { PROFILE_PREFS_EVENT, readProfilePrefs } from '../../lib/profile-prefs';
+import {
+  PROFILE_PREFS_EVENT,
+  readProfilePrefs,
+  resolveProfileIdentity,
+} from '../../lib/profile-prefs';
 import { EditProfileModal } from '../edit-profile-modal';
 import { RoleBadge, resolvePrimaryRole } from '../ui/role-badge';
+import { Skeleton } from '../ui/skeleton';
 
-const weeklyBars = [
-  { day: 'Sun', pct: 28, hrs: '1.2h', peak: false },
-  { day: 'Mon', pct: 56, hrs: '2.4h', peak: false },
-  { day: 'Tue', pct: 74, hrs: '3.2h', peak: false },
-  { day: 'Wed', pct: 40, hrs: '1.7h', peak: false },
-  { day: 'Thu', pct: 94, hrs: '4.1h', peak: true },
-  { day: 'Fri', pct: 52, hrs: '2.2h', peak: false },
-  { day: 'Sat', pct: 44, hrs: '1.9h', peak: false },
-] as const;
+const DAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const;
+
+function buildWeeklyActivity(bookings: readonly Booking[]) {
+  const now = new Date();
+  const manilaDateParts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Manila',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(now);
+  const y = Number(manilaDateParts.find((p) => p.type === 'year')?.value ?? 0);
+  const m = Number(manilaDateParts.find((p) => p.type === 'month')?.value ?? 1);
+  const d = Number(manilaDateParts.find((p) => p.type === 'day')?.value ?? 1);
+  const todayManilaMidnightUtc = Date.UTC(y, m - 1, d) - 8 * 3600 * 1000;
+  const todayDow = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+  const weekStartMs = todayManilaMidnightUtc - todayDow * 86400 * 1000;
+  const weekEndMs = weekStartMs + 7 * 86400 * 1000;
+
+  const hoursByDay = [0, 0, 0, 0, 0, 0, 0];
+  for (const b of bookings) {
+    if (b.status !== 'completed') continue;
+    const startMs = new Date(b.startsAt).getTime();
+    const endMs = new Date(b.endsAt).getTime();
+    if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs)
+      continue;
+    if (startMs < weekStartMs || startMs >= weekEndMs) continue;
+    const dayIndex = Math.min(
+      6,
+      Math.max(0, Math.floor((startMs - weekStartMs) / 86400000)),
+    );
+    hoursByDay[dayIndex] += (endMs - startMs) / 3600000;
+  }
+
+  const maxHours = Math.max(...hoursByDay);
+  return {
+    hasActivity: maxHours > 0,
+    bars: DAY_LABELS.map((day, idx) => {
+      const hours = hoursByDay[idx];
+      const rounded = Math.round(hours * 10) / 10;
+      const label =
+        rounded === 0 ? '0h' : rounded % 1 === 0 ? `${rounded}h` : `${rounded.toFixed(1)}h`;
+      return {
+        day,
+        hours: rounded,
+        label,
+        pct:
+          maxHours > 0 && hours > 0
+            ? Math.max(14, Math.round((hours / maxHours) * 100))
+            : 0,
+        peak: maxHours > 0 && hours === maxHours,
+      };
+    }),
+  };
+}
 
 export function HomeRail({
   me,
-  displayName,
+  loading = false,
+  sessionName,
+  sessionEmail,
   program,
   yearLevel,
   roles = [],
   signedIn,
+  bookings = [],
   recentPosts,
   onProfileSaved,
 }: {
   me: IdentityMe | null;
-  displayName: string;
+  loading?: boolean;
+  sessionName?: string | null;
+  sessionEmail?: string | null;
   program: string;
   yearLevel: string;
   roles?: readonly IdentityRole[];
   signedIn: boolean;
+  bookings?: readonly Booking[];
   recentPosts: StudyPostItem[];
   onProfileSaved?: () => void;
 }) {
@@ -51,59 +107,106 @@ export function HomeRail({
 
   void prefsTick;
   const prefs = readProfilePrefs(me?.userId);
-  const monogram = initials(displayName || 'CIT');
+  const {
+    displayName: resolvedName,
+    handle,
+    showHandle,
+    initial,
+  } = resolveProfileIdentity({
+    profile: {
+      displayName: me?.profile?.displayName,
+      username: prefs.username,
+      hideDisplayName: prefs.hideDisplayName,
+    },
+    session: {
+      user: {
+        name: sessionName,
+        email: sessionEmail,
+      },
+    },
+  });
   const primaryRole = resolvePrimaryRole(roles);
+  const metadataLine = [
+    program.trim(),
+    yearLevel.trim() ? `Year ${yearLevel.trim()}` : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  const weeklyActivity = buildWeeklyActivity(bookings);
 
   return (
     <aside className="flex flex-col gap-6">
       <section className="rounded-3xl bg-[var(--tc-surface)] p-5 shadow-[var(--tc-shadow)]">
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex min-w-0 items-center gap-3.5">
-            {prefs.avatarDataUrl ? (
-              <img
-                src={prefs.avatarDataUrl}
-                alt={displayName}
-                className="h-12 w-12 shrink-0 rounded-[14px] border border-[var(--tc-border)] object-cover"
-              />
-            ) : (
-              <div
-                aria-hidden="true"
-                className="grid h-12 w-12 shrink-0 place-items-center rounded-[14px] border border-[var(--tc-border)] bg-[var(--tc-subtle)] text-base font-bold text-[var(--tc-ink)]"
-              >
-                {monogram}
+        {loading ? (
+          <div
+            aria-label="Loading profile"
+            className="flex min-h-[60px] items-center justify-between gap-3"
+          >
+            <div className="flex min-w-0 flex-1 items-center gap-3.5">
+              <Skeleton className="h-12 w-12 shrink-0 rounded-[14px]" />
+              <div className="flex min-w-0 flex-1 flex-col items-start gap-1.5">
+                <Skeleton className="h-4 w-32" />
+                <Skeleton className="h-3 w-20" />
+                <Skeleton className="h-3 w-28" />
               </div>
-            )}
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <h2 className="truncate text-[15px] font-semibold text-[var(--tc-ink)]">
-                  {displayName}
-                </h2>
-                {signedIn && <RoleBadge accountRole={primaryRole} />}
-              </div>
-              <p className="truncate text-xs text-[var(--tc-muted)]">
-                {prefs.username ? `@${prefs.username} · ` : ''}
-                {program} · Year {yearLevel}
-              </p>
             </div>
+            <Skeleton className="h-8 w-22 shrink-0" />
           </div>
+        ) : (
+          <div className="flex min-h-[60px] items-center justify-between gap-3">
+            <div className="flex min-w-0 flex-1 items-center gap-3.5">
+              {prefs.avatarDataUrl ? (
+                <img
+                  src={prefs.avatarDataUrl}
+                  alt={resolvedName}
+                  className="h-12 w-12 shrink-0 rounded-[14px] border border-[var(--tc-border)] object-cover"
+                />
+              ) : (
+                <div
+                  aria-hidden="true"
+                  className="grid h-12 w-12 shrink-0 place-items-center rounded-[14px] border border-[var(--tc-border)] bg-[var(--tc-subtle)] text-base font-bold text-[var(--tc-ink)]"
+                >
+                  {initial}
+                </div>
+              )}
+              <div className="flex min-w-0 flex-1 flex-col items-start gap-1">
+                <div className="flex w-full min-w-0 flex-wrap items-center gap-1.5">
+                  <h2 className="max-w-full truncate text-[15px] font-semibold leading-tight text-[var(--tc-ink)]">
+                    {resolvedName}
+                  </h2>
+                  {signedIn && <RoleBadge accountRole={primaryRole} />}
+                </div>
+                {showHandle && handle && (
+                  <p className="w-full truncate text-xs leading-tight text-[var(--tc-muted)]">
+                    {handle}
+                  </p>
+                )}
+                {metadataLine && (
+                  <p className="w-full truncate text-xs leading-tight text-[var(--tc-muted)]">
+                    {metadataLine}
+                  </p>
+                )}
+              </div>
+            </div>
 
-          {signedIn ? (
-            <button
-              type="button"
-              onClick={() => setEditOpen(true)}
-              className="inline-flex h-8 shrink-0 items-center justify-center rounded-full bg-[var(--tc-subtle)] px-3 text-xs font-semibold text-[var(--tc-ink)] transition-colors hover:bg-[var(--accent-soft)] hover:text-[var(--accent-ink)]"
-            >
-              Edit Profile
-            </button>
-          ) : (
-            <Link
-              to="/identity"
-              className="inline-flex h-8 shrink-0 items-center justify-center rounded-full bg-[var(--tc-subtle)] px-3.5 text-xs font-semibold text-[var(--tc-ink)] transition-colors hover:bg-[var(--accent-soft)] hover:text-[var(--accent-ink)]"
-            >
-              Sign in
-            </Link>
-          )}
-        </div>
+            {signedIn ? (
+              <button
+                type="button"
+                onClick={() => setEditOpen(true)}
+                className="inline-flex h-8 shrink-0 items-center justify-center rounded-full bg-[var(--tc-subtle)] px-3 text-xs font-semibold text-[var(--tc-ink)] transition-colors hover:bg-[var(--accent-soft)] hover:text-[var(--accent-ink)]"
+              >
+                Edit Profile
+              </button>
+            ) : (
+              <Link
+                to="/login"
+                className="inline-flex h-8 shrink-0 items-center justify-center rounded-full bg-[var(--tc-subtle)] px-3.5 text-xs font-semibold text-[var(--tc-ink)] transition-colors hover:bg-[var(--accent-soft)] hover:text-[var(--accent-ink)]"
+              >
+                Sign in
+              </Link>
+            )}
+          </div>
+        )}
       </section>
 
       <section className="rounded-3xl bg-[var(--tc-surface)] p-5 shadow-[var(--tc-shadow)]">
@@ -120,10 +223,10 @@ export function HomeRail({
         </div>
 
         <div className="mt-4 grid grid-cols-7 items-end gap-1.5">
-          {weeklyBars.map((bar) => (
+          {weeklyActivity.bars.map((bar) => (
             <div
               key={bar.day}
-              title={`${bar.day}: ${bar.hrs}`}
+              title={`${bar.day}: ${bar.label}`}
               className="group flex cursor-default flex-col items-center gap-1.5 text-center"
             >
               <span
@@ -133,17 +236,21 @@ export function HomeRail({
                     : 'tc-meta-mono rounded-full px-1.5 py-0.5 text-[10px] font-medium text-[var(--tc-faint)] transition-colors group-hover:bg-[var(--tc-subtle)] group-hover:text-[var(--tc-ink)]'
                 }
               >
-                {bar.hrs}
+                {bar.label}
               </span>
               <div className="flex h-24 w-full max-w-7 items-end rounded-full bg-[var(--tc-subtle)] p-1 transition-colors group-hover:bg-[var(--tc-hover)]">
-                <div
-                  className={
-                    bar.peak
-                      ? 'w-full rounded-full bg-[var(--accent)] transition-all duration-150'
-                      : 'w-full rounded-full bg-[#18181B]/18 transition-all duration-150 group-hover:bg-[#18181B]/35 dark:bg-[#F4F4F5]/20 dark:group-hover:bg-[#F4F4F5]/40'
-                  }
-                  style={{ height: `${bar.pct}%` }}
-                />
+                {bar.pct > 0 ? (
+                  <div
+                    className={
+                      bar.peak
+                        ? 'w-full rounded-full bg-[var(--accent)] transition-all duration-150'
+                        : 'w-full rounded-full bg-[#18181B]/18 transition-all duration-150 group-hover:bg-[#18181B]/35 dark:bg-[#F4F4F5]/20 dark:group-hover:bg-[#F4F4F5]/40'
+                    }
+                    style={{ height: `${bar.pct}%` }}
+                  />
+                ) : (
+                  <div className="h-1 w-full rounded-full bg-[var(--tc-border)]" />
+                )}
               </div>
               <span className="text-[11px] font-medium text-[var(--tc-muted)] transition-colors group-hover:text-[var(--tc-ink)]">
                 {bar.day}
@@ -151,6 +258,12 @@ export function HomeRail({
             </div>
           ))}
         </div>
+
+        {!weeklyActivity.hasActivity && (
+          <p className="mt-3 text-center text-xs text-[var(--tc-muted)]">
+            No study activity yet this week
+          </p>
+        )}
       </section>
 
       <section className="flex flex-col rounded-3xl bg-[var(--tc-surface)] p-5 shadow-[var(--tc-shadow)] lg:flex-1">
@@ -209,7 +322,7 @@ export function HomeRail({
         open={editOpen}
         onClose={() => setEditOpen(false)}
         me={me}
-        fallbackName={displayName}
+        fallbackName={resolvedName}
         onSaved={onProfileSaved}
       />
     </aside>

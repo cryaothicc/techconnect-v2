@@ -5,7 +5,6 @@ import {
   ChatCircleDotsIcon,
   CheckCircleIcon,
   MoonIcon,
-  ShieldCheckIcon,
   SunIcon,
   UsersThreeIcon,
 } from '@phosphor-icons/react';
@@ -65,12 +64,6 @@ export function PublicLanding({
 }) {
   const { dark, toggleTheme } = useTheme();
   const [previewTab, setPreviewTab] = useState<PreviewTab>('classroom');
-
-  function scrollToSteps() {
-    document
-      .getElementById('how-it-works')
-      ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  }
 
   return (
     <div className="min-h-screen bg-[var(--tc-bg)] text-[var(--tc-ink)]">
@@ -155,16 +148,6 @@ export function PublicLanding({
                   <ArrowRightIcon className="h-4 w-4" weight="bold" />
                 </Link>
               )}
-              <a
-                href="#how-it-works"
-                onClick={(e) => {
-                  e.preventDefault();
-                  scrollToSteps();
-                }}
-                className="inline-flex h-11 items-center gap-1.5 rounded-full border border-[var(--tc-border)] bg-[var(--tc-surface)] px-5 text-sm font-medium text-[var(--tc-ink)] shadow-[var(--tc-shadow)] transition-colors duration-[var(--dur-fast)] [transition-timing-function:var(--ease-ui)] hover:border-[var(--accent)]/40 hover:text-[var(--accent-ink)]"
-              >
-                <span>Browse how it works</span>
-              </a>
             </div>
           </div>
 
@@ -196,9 +179,6 @@ export function PublicLanding({
                   );
                 })}
               </div>
-              <span className="tc-meta-mono text-[11px] text-[var(--tc-faint)]">
-                12 CIT tracks
-              </span>
             </div>
 
             <div className="h-[240px] overflow-hidden pt-4">
@@ -350,14 +330,7 @@ export function PublicLanding({
               </div>
             </div>
 
-            <div className="mt-4 flex items-center justify-between border-t border-[var(--tc-border)]/70 pt-3 text-xs text-[var(--tc-muted)]">
-              <span className="inline-flex items-center gap-1.5">
-                <ShieldCheckIcon
-                  className="h-3.5 w-3.5 text-[var(--accent-ink)]"
-                  weight="regular"
-                />
-                <span>Campus-verified · Topic-first matching</span>
-              </span>
+            <div className="mt-4 flex items-center justify-end border-t border-[var(--tc-border)]/70 pt-3 text-xs text-[var(--tc-muted)]">
               <span className="tc-meta-mono text-[11px] text-[var(--tc-faint)]">
                 Zero ads · Zero fees
               </span>

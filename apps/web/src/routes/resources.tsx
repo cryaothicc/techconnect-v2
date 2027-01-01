@@ -14,7 +14,6 @@ import type {
   IdentityMe,
   PendingResource,
   ResourceItem,
-  Subject,
 } from '@techconnect/contracts';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { AppShell } from '../components/app-shell';
@@ -22,12 +21,14 @@ import { Button } from '../components/ui/button';
 import { EmptyState } from '../components/ui/empty-state';
 import { Modal } from '../components/ui/modal';
 import { SelectMenu } from '../components/ui/select-menu';
+import { Skeleton, SkeletonCard } from '../components/ui/skeleton';
 import { TactileIcon } from '../components/ui/tactile-icon';
 import { useToast } from '../components/ui/toast';
 import { TrackFilterStrip } from '../components/ui/track-strip';
 import { api } from '../lib/api';
 import { authClient } from '../lib/auth';
 import { read } from '../lib/marketplace-ui';
+import { useSubjectsQuery } from '../lib/query-client';
 
 export const Route = createFileRoute('/resources')({
   component: ResourcesPage,
@@ -62,12 +63,14 @@ function ResourcesPage() {
 
   const session = authClient.useSession();
   const userId = session.data?.user.id;
+  const subjectsQuery = useSubjectsQuery(userId);
+  const subjects = subjectsQuery.data ?? [];
   const [me, setMe] = useState<IdentityMe | null>(null);
-  const [subjects, setSubjects] = useState<Subject[]>([]);
   const [subjectId, setSubjectId] = useState('');
   const [q, setQ] = useState('');
   const [query, setQuery] = useState('');
   const [resources, setResources] = useState<ResourceItem[]>([]);
+  const [resourcesLoading, setResourcesLoading] = useState(true);
   const [ownPending, setOwnPending] = useState<ResourceItem[]>([]);
   const [pending, setPending] = useState<PendingResource[]>([]);
   const [shareOpen, setShareOpen] = useState(false);
@@ -81,16 +84,17 @@ function ResourcesPage() {
     if (!loadKey) {
       setMe(null);
       setResources([]);
+      setResourcesLoading(false);
       setOwnPending([]);
       setPending([]);
       return;
     }
     let active = true;
+    setResourcesLoading(true);
     async function load() {
       try {
-        const [person, subjectList, resourceList] = await Promise.all([
+        const [person, resourceList] = await Promise.all([
           api.api.identity.me.$get().then((r) => read<IdentityMe>(r)),
-          api.api.marketplace.subjects.$get().then((r) => read<Subject[]>(r)),
           api.api.community.resources
             .$get({
               query: {
@@ -115,12 +119,13 @@ function ResourcesPage() {
         ]);
         if (!active) return;
         setMe(person);
-        setSubjects(subjectList);
         setResources(resourceList);
         setOwnPending(mine);
         setPending(queue);
       } catch {
         if (active) toastRef.current.error('Could not load resources.');
+      } finally {
+        if (active) setResourcesLoading(false);
       }
     }
     void load();
@@ -186,7 +191,7 @@ function ResourcesPage() {
 
   return (
     <AppShell roles={me?.roles}>
-      <div className="space-y-4">
+      <div className="w-full min-w-0 space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <h1 className="text-2xl font-bold tracking-tight text-[var(--tc-ink)] sm:text-3xl">
@@ -240,6 +245,7 @@ function ResourcesPage() {
               subjects={subjects}
               selectedId={subjectId}
               onSelect={setSubjectId}
+              loading={subjectsQuery.isPending}
             />
           </div>
         )}
@@ -249,7 +255,7 @@ function ResourcesPage() {
         <div className="rounded-3xl bg-[var(--tc-surface)] p-6 shadow-[var(--tc-shadow)]">
           <p className="text-sm text-[var(--tc-muted)]">
             <Link
-              to="/identity"
+              to="/login"
               className="font-semibold text-[var(--accent-ink)] underline"
             >
               Sign in
@@ -261,8 +267,32 @@ function ResourcesPage() {
 
       {userId && (
         <>
-          <section aria-label="Resource library" className="space-y-4">
-            {resources.length > 0 ? (
+          <section aria-label="Resource library" className="min-w-0 space-y-4">
+            {resourcesLoading ? (
+              <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+                {[0, 1, 2, 3, 4, 5].map((idx) => (
+                  <SkeletonCard
+                    key={idx}
+                    className="flex h-[248px] flex-col justify-between"
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <Skeleton className="h-10 w-10 shrink-0 rounded-[14px]" />
+                      <Skeleton className="h-6 w-24" />
+                    </div>
+                    <div className="space-y-2">
+                      <Skeleton className="h-4 w-3/4" />
+                      <Skeleton className="h-3 w-full" />
+                      <Skeleton className="h-3 w-2/3" />
+                    </div>
+                    <Skeleton className="h-3 w-40" />
+                    <div className="flex gap-2 pt-1">
+                      <Skeleton className="h-9 w-20" />
+                      <Skeleton className="h-9 flex-1" />
+                    </div>
+                  </SkeletonCard>
+                ))}
+              </div>
+            ) : resources.length > 0 ? (
               <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
                 {resources.map((r) => (
                   <article
@@ -544,7 +574,7 @@ function ResourcesPage() {
         }
       >
         {previewItem && (
-          <div className="space-y-4">
+          <div className="w-full min-w-0 space-y-4">
             <div className="flex items-center gap-3.5 rounded-2xl border border-[var(--tc-border)] bg-[var(--tc-subtle)]/75 p-4">
               <TactileIcon
                 icon={PreviewIcon}

@@ -47,7 +47,6 @@ export default defineConfig({
     include: [
       'better-auth/react',
       'better-auth/client/plugins',
-      '@better-auth/passkey/client',
       '@phosphor-icons/react',
       'hono/client',
       'radix-ui',

@@ -22,6 +22,7 @@ import { Button } from '../components/ui/button';
 import { EmptyState } from '../components/ui/empty-state';
 import { Modal } from '../components/ui/modal';
 import { SelectMenu } from '../components/ui/select-menu';
+import { Skeleton, SkeletonCard } from '../components/ui/skeleton';
 import { useToast } from '../components/ui/toast';
 import { api } from '../lib/api';
 import { authClient } from '../lib/auth';
@@ -73,6 +74,7 @@ function FindTutors() {
   const activeModalTutorId = activeModalTutor?.userId;
   const [revision, setRevision] = useState(0);
   const [ready, setReady] = useState(false);
+  const [fetching, setFetching] = useState(true);
   const [me, setMe] = useState<IdentityMe | null>(null);
 
   const searchKey = ready
@@ -84,10 +86,12 @@ function FindTutors() {
     setBookingTutor(null);
     setDetailTutor(null);
     setReady(false);
+    setFetching(true);
     setMe(null);
     if (!userId) {
       setResult(null);
       setReady(false);
+      setFetching(false);
       setMe(null);
       return;
     }
@@ -99,23 +103,30 @@ function FindTutors() {
       .then(([list, person]) => {
         if (active) {
           setSubjects(list);
-          setSubjectId(
-            initialSubjectParam &&
-              list.some((s) => s.id === initialSubjectParam)
-              ? initialSubjectParam
-              : (list[0]?.id ?? ''),
-          );
+          if (initialSubjectParam && !list.some((s) => s.id === initialSubjectParam)) {
+            setSubjectId('');
+          }
           setMe(person);
           setReady(true);
         }
       })
       .catch(() => {
-        if (active) toastRef.current.error('Could not load tutor discovery.');
+        if (active) {
+          setFetching(false);
+          toastRef.current.error('Could not load tutor discovery.');
+        }
       });
     return () => {
       active = false;
     };
   }, [userId, initialSubjectParam]);
+
+  useEffect(() => {
+    if (initialSubjectParam !== undefined) {
+      setSubjectId(initialSubjectParam);
+      setPage(1);
+    }
+  }, [initialSubjectParam]);
 
   useEffect(() => {
     if (initialQParam !== undefined) {
@@ -164,6 +175,7 @@ function FindTutors() {
     setBookingTutor(null);
     setDetailTutor(null);
     if (!searchKey) return;
+    setFetching(true);
     let active = true;
     api.api.marketplace.tutors
       .$get({
@@ -176,10 +188,16 @@ function FindTutors() {
       })
       .then((r) => read<TutorPage>(r))
       .then((data) => {
-        if (active) setResult(data);
+        if (active) {
+          setResult(data);
+          setFetching(false);
+        }
       })
       .catch(() => {
-        if (active) toastRef.current.error('Search unavailable.');
+        if (active) {
+          setFetching(false);
+          toastRef.current.error('Search unavailable.');
+        }
       });
     return () => {
       active = false;
@@ -302,7 +320,7 @@ function FindTutors() {
           <p className="text-sm text-[var(--tc-muted)]">
             Sign in to discover tutors.{' '}
             <Link
-              to="/identity"
+              to="/login"
               className="font-semibold text-[var(--tc-cobalt-ink)] hover:underline"
             >
               Sign in
@@ -328,6 +346,7 @@ function FindTutors() {
             <SelectMenu
               ariaLabel="Subject"
               srOnlyLabel
+              placeholder={subjectId && !ready ? 'Loading track…' : 'All subjects'}
               value={subjectId}
               onValueChange={(next) => {
                 setSubjectId(next);
@@ -371,81 +390,117 @@ function FindTutors() {
             </Button>
           </form>
 
-          <section
-            aria-label="Tutor results"
-            className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3"
-          >
-            {cards.map((t) => (
-              <TutorCard
-                key={t.userId}
-                tutor={t}
-                canBook={!isAdmin}
-                selected={
-                  bookingTutor?.userId === t.userId ||
-                  detailTutor?.userId === t.userId
+          <div className="min-h-[280px]">
+            {!ready || fetching || result === null ? (
+              <section
+                aria-label="Loading tutors"
+                className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3"
+              >
+                {[0, 1, 2, 3, 4, 5].map((item) => (
+                  <SkeletonCard
+                    key={item}
+                    className="flex h-[248px] flex-col justify-between"
+                  >
+                    <div className="flex items-start gap-3">
+                      <Skeleton className="h-12 w-12 shrink-0 rounded-[14px]" />
+                      <div className="min-w-0 flex-1 space-y-2 pt-0.5">
+                        <Skeleton className="h-4 w-32" />
+                        <Skeleton className="h-3 w-20" />
+                      </div>
+                    </div>
+                    <div className="space-y-2">
+                      <Skeleton className="h-3 w-full" />
+                      <Skeleton className="h-3 w-4/5" />
+                    </div>
+                    <div className="flex gap-2">
+                      <Skeleton className="h-6 w-20" />
+                      <Skeleton className="h-6 w-24" />
+                    </div>
+                    <div className="flex gap-2 pt-1">
+                      <Skeleton className="h-9 flex-1" />
+                      <Skeleton className="h-9 w-24" />
+                    </div>
+                  </SkeletonCard>
+                ))}
+              </section>
+            ) : cards.length > 0 ? (
+              <section
+                aria-label="Tutor results"
+                className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3"
+              >
+                {cards.map((t) => (
+                  <TutorCard
+                    key={t.userId}
+                    tutor={t}
+                    canBook={!isAdmin}
+                    selected={
+                      bookingTutor?.userId === t.userId ||
+                      detailTutor?.userId === t.userId
+                    }
+                    onInspect={(item) => {
+                      setBookingTutor(null);
+                      setDetailTutor(item);
+                    }}
+                    onBook={(item) => {
+                      if (isAdmin) return;
+                      setDetailTutor(null);
+                      setBookingTutor(item);
+                    }}
+                    onToggleFavorite={(item) => {
+                      if (!isAdmin) void favorite(item);
+                    }}
+                  />
+                ))}
+              </section>
+            ) : (
+              <EmptyState
+                icon={UsersIcon}
+                title="No tutors found."
+                description="Try another CIT track, clear your topic filter, or toggle favorites off."
+                action={
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={() => {
+                      setSubjectId('');
+                      setQ('');
+                      setQuery('');
+                      setFavorites(false);
+                      setPage(1);
+                    }}
+                  >
+                    Show all tracks
+                  </Button>
                 }
-                onInspect={(item) => {
-                  setBookingTutor(null);
-                  setDetailTutor(item);
-                }}
-                onBook={(item) => {
-                  if (isAdmin) return;
-                  setDetailTutor(null);
-                  setBookingTutor(item);
-                }}
-                onToggleFavorite={(item) => {
-                  if (!isAdmin) void favorite(item);
-                }}
               />
-            ))}
-          </section>
-
-          {result?.items.length === 0 && (
-            <EmptyState
-              icon={UsersIcon}
-              title="No tutors found."
-              description="Try another CIT track, clear your topic filter, or toggle favorites off."
-              action={
-                <Button
-                  type="button"
-                  size="sm"
-                  onClick={() => {
-                    setSubjectId('');
-                    setQ('');
-                    setQuery('');
-                    setFavorites(false);
-                    setPage(1);
-                  }}
-                >
-                  Show all tracks
-                </Button>
-              }
-            />
-          )}
-
-          <div className="mx-auto flex w-fit items-center gap-4 rounded-full bg-[var(--tc-surface)] px-2.5 py-2 shadow-[var(--tc-shadow)]">
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              disabled={page <= 1}
-              onClick={() => setPage((p) => p - 1)}
-            >
-              Previous
-            </Button>
-            <span className="tabular-nums px-1 text-xs font-medium text-[var(--tc-muted)]">
-              Page {page}
-            </span>
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              disabled={!result?.hasMore}
-              onClick={() => setPage((p) => p + 1)}
-            >
-              Next
-            </Button>
+            )}
           </div>
+
+          {(cards.length > 0 || page > 1) && (
+            <div className="mx-auto flex w-fit items-center gap-4 rounded-full bg-[var(--tc-surface)] px-2.5 py-2 shadow-[var(--tc-shadow)]">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={fetching || page <= 1}
+                onClick={() => setPage((p) => p - 1)}
+              >
+                Previous
+              </Button>
+              <span className="tabular-nums px-1 text-xs font-medium text-[var(--tc-muted)]">
+                Page {page}
+              </span>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={fetching || !result?.hasMore}
+                onClick={() => setPage((p) => p + 1)}
+              >
+                Next
+              </Button>
+            </div>
+          )}
         </>
       )}
 
